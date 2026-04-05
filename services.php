@@ -245,7 +245,6 @@ tr.row-err {background:rgba(248,81,73,.06)}
   <a href="skills.php">🔌 Skills</a>
   <a href="mysql.php">🗄️ MySQL</a>
   <a href="/golang/">🐹 Go学习</a>
-  <a href="token_usage.php">📊 Token消耗</a>
 </div>
 
 <!-- TOP BAR -->

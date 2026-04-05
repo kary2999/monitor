@@ -497,7 +497,6 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
   <a href="skills.php">🔌 Skills</a>
   <a href="mysql.php" class="active">🗄️ MySQL</a>
   <a href="/golang/">🐹 Go学习</a>
-  <a href="token_usage.php">📊 Token消耗</a>
 </div>
 
 <div class="layout">

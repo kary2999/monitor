@@ -218,7 +218,6 @@ html,body{height:100%;background:var(--bg);color:var(--text);
     <a href="skills.php">🔌 Skills</a>
     <a href="mysql.php">🗄️ MySQL</a>
     <a href="/golang/">🐹 Go学习</a>
-  <a href="token_usage.php">📊 Token消耗</a>
   </div>
   <div class="btn-icon" onclick="toggleTheme()" id="btnTheme">🌙</div>
 </div>
