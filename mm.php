@@ -6,6 +6,25 @@ require_once __DIR__ . '/acl_check.php';
 session_start();
 $aclPerm = checkIpPermission();
 
+// 代理 depth 接口（避免浏览器跨域）
+if (isset($_GET['proxy']) && $_GET['proxy'] === 'depth' && isset($_GET['symbol_id'])) {
+    $sid = preg_replace('/[^0-9]/', '', $_GET['symbol_id']);
+    $url = 'https://app.nn88zl.com/spot/read/debug/depth?symbol_id=' . $sid;
+    $ch = curl_init();
+    curl_setopt_array($ch, [
+        CURLOPT_URL            => $url,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => 15,
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_USERAGENT      => 'Mozilla/5.0',
+    ]);
+    $body = curl_exec($ch);
+    curl_close($ch);
+    header('Content-Type: application/json; charset=utf-8');
+    echo $body ?: '{"status":-1,"msg":"fetch failed"}';
+    exit;
+}
+
 function getMMPdo(): PDO {
     $file = __DIR__ . '/acl.json';
     if (!file_exists($file)) {
@@ -198,9 +217,42 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 .edit-box{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:20px;width:380px;max-width:90vw}
 .edit-box h3{font-size:15px;font-weight:700;color:#f0f6fc;margin-bottom:14px}
 .edit-box label{display:block;font-size:11px;color:var(--text3);font-weight:600;letter-spacing:.3px;margin-bottom:4px}
-.edit-box input{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-size:13px;margin-bottom:12px;outline:none}
-.edit-box input:focus{border-color:var(--blue)}
+.edit-box input,.edit-box textarea{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-size:13px;margin-bottom:12px;outline:none;font-family:ui-monospace,monospace}
+.edit-box textarea{min-height:140px;resize:vertical;display:none}
+.edit-box textarea.show{display:block}
+.edit-box input.hide{display:none}
+.edit-box input:focus,.edit-box textarea:focus{border-color:var(--blue)}
 .edit-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
+
+/* 对标价 + 深度 */
+.market-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;margin-bottom:16px;overflow:hidden}
+.market-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--border2)}
+.market-head h4{font-size:13px;font-weight:700;color:var(--text3);letter-spacing:.4px;text-transform:uppercase;margin:0}
+.ep-table{width:100%;font-size:12px;border-collapse:collapse}
+.ep-table th,.ep-table td{padding:6px 10px;text-align:left;border-bottom:1px solid var(--border2)}
+.ep-table th{color:var(--text3);font-size:10px;text-transform:uppercase}
+.ep-mid{font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums}
+.pct-hint{font-size:11px;color:var(--text3);margin-top:6px;line-height:1.5}
+
+.depth-compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 16px 16px}
+@media(max-width:900px){.depth-compare{grid-template-columns:1fr}}
+.depth-panel{background:var(--bg);border:1px solid var(--border2);border-radius:10px;padding:10px;min-height:180px}
+.depth-panel h5{margin:0 0 8px;font-size:11px;color:var(--text3);text-transform:uppercase}
+.depth-chart{position:relative;height:140px;display:flex;align-items:flex-end;gap:2px}
+.depth-bar{flex:1;min-width:2px;border-radius:2px 2px 0 0;transition:height .2s}
+.depth-bar.bid{background:linear-gradient(180deg,var(--green),#1a4d1a)}
+.depth-bar.ask{background:linear-gradient(180deg,var(--red),#4d1a1a)}
+.depth-legend{font-size:10px;color:var(--text3);margin-top:6px}
+.ratio-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;background:var(--bg3);border-top:1px solid var(--border2)}
+.ratio-row label{font-size:12px;color:var(--text2)}
+.ratio-row input[type=range]{width:160px;accent-color:var(--blue)}
+.ratio-val{font-weight:800;font-variant-numeric:tabular-nums;color:var(--yellow)}
+.ws-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--text3);margin-left:6px;vertical-align:middle}
+.ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
+.ws-dot.err{background:var(--red)}
+
+.knock-json{font-size:11px;font-family:ui-monospace,monospace;background:var(--bg);padding:8px;border-radius:6px;max-height:80px;overflow:auto;white-space:pre-wrap;word-break:break-all;cursor:pointer;border:1px dashed var(--border)}
+.knock-json:hover{border-color:var(--blue)}
 
 .loading{display:flex;align-items:center;justify-content:center;padding:60px;gap:10px;color:var(--text3)}
 .spinner{width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite}
@@ -255,10 +307,11 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 </div>
 
 <div class="edit-mask" id="editMask" onclick="if(event.target===this)closeEdit()">
-  <div class="edit-box">
+  <div class="edit-box" style="max-width:520px">
     <h3 id="editTitle">编辑</h3>
     <label id="editLabel"></label>
-    <input id="editInput" onkeydown="if(event.key==='Enter')saveEdit()">
+    <input id="editInput" onkeydown="if(event.key==='Enter'&&!document.getElementById('editTextarea').classList.contains('show'))saveEdit()">
+    <textarea id="editTextarea" class="edit-textarea"></textarea>
     <div class="edit-btns">
       <button class="btn btn-ghost" onclick="closeEdit()">取消</button>
       <button class="btn btn-primary" id="editSaveBtn" onclick="saveEdit()">💾 保存</button>
@@ -271,6 +324,14 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 var D = {lists:[], boxes:{}};
 var curPid = null;
 var curFilter = 'all';
+var epListCache = null;
+var depthPollTimer = null;
+var bnWs = null;
+var bnWsDebounce = null;
+
+var EXCHANGE_PRICE_LIST = 'https://app.nn88zl.com/spot/read/debug/exchangePriceList';
+var DEPTH_OUR = 'mm.php?proxy=depth&symbol_id=';
+var BN_PROXY = 'index.php?proxy=bn_depth&symbol=';
 
 var LIST_LABELS = {
   pid:'PID', symbol_id:'交易对ID', symbol:'交易对', status:'开关',
@@ -282,15 +343,14 @@ var LIST_LABELS = {
   contract_ratio:'合约系数', is_knock:'敲单',
   knock_data:'敲单配置', not_hedge_number:'不对冲笔数',
   paving_ratio:'铺单比', price_step:'步长',
-  price_precision:'价格精度', number_precision:'数量精度',
-  created_at:'创建时间', updated_at:'更新时间'
+  price_precision:'价格精度', number_precision:'数量精度'
 };
 var BOX_LABELS = {
   box_id:'BoxID', pid:'PID', direction:'方向', dom:'层',
   trust_num:'委笔数', price_float:'价格区间',
   number_float:'固量区间', change_trust_num:'变笔数',
   change_number_float:'变量区间', change_survival_time:'过期时间',
-  status:'开关', created_at:'创建时间', updated_at:'更新时间'
+  status:'开关'
 };
 var STRATEGY_MAP = {1:'平均', 2:'递增', 3:'递减'};
 var BENCH_TYPE_MAP = {0:'对标系数价', 1:'对标系数价(1)', 2:'对标价格'};
@@ -299,7 +359,9 @@ function label(map, key) { return map[key] || key; }
 function esc(s) { var d=document.createElement('div');d.textContent=s;return d.innerHTML; }
 
 async function loadData() {
+  stopDepthLive();
   try {
+    try { await fetchExchangePriceList(); } catch(x) { epListCache = null; }
     var fd = new FormData(); fd.append('action','load');
     var r = await fetch('mm.php',{method:'POST',body:fd}).then(function(r){return r.json();});
     if (!r.ok) throw new Error(r.error);
@@ -356,11 +418,19 @@ function setFilter(f) {
 }
 
 function selectPid(pid) {
+  stopDepthLive();
   curPid = pid;
   renderList();
   renderDetail();
-  // 移动端滚动到详情
   if (window.innerWidth <= 768) document.getElementById('detail').scrollIntoView({behavior:'smooth'});
+}
+
+function stopDepthLive() {
+  if (depthPollTimer) { clearInterval(depthPollTimer); depthPollTimer = null; }
+  if (bnWsDebounce) { clearTimeout(bnWsDebounce); bnWsDebounce = null; }
+  if (bnWs) { try { bnWs.close(); } catch(e) {} bnWs = null; }
+  var d = document.getElementById('wsStatus');
+  if (d) { d.className = 'ws-dot'; d.title = ''; }
 }
 
 function getItem(pid) {
@@ -378,6 +448,130 @@ function fmtDisplay(k, v) {
   return String(v);
 }
 
+function tickSize(prec) {
+  var p = parseInt(prec, 10);
+  if (isNaN(p) || p < 0) p = 2;
+  return Math.pow(10, -p);
+}
+
+function countPriceTicks(rangeStr, tick) {
+  if (!rangeStr || !tick) return null;
+  var m = String(rangeStr).replace(/\s/g,'').match(/([\d.]+)-([\d.]+)/);
+  if (!m) return null;
+  var lo = parseFloat(m[1]), hi = parseFloat(m[2]);
+  if (!(lo > 0) || !(hi > 0) || hi < lo) return null;
+  var n = Math.floor((hi - lo) / tick) + 1;
+  return n > 0 ? n : null;
+}
+
+function pctBandFromPrices(lo, hi, mid) {
+  if (!(mid > 0) || !(lo > 0) || !(hi > 0)) return '';
+  return ((lo / mid * 100).toFixed(2)) + '% – ' + ((hi / mid * 100).toFixed(2)) + '%';
+}
+
+function parseKnockPretty(raw) {
+  if (!raw) return '（空）';
+  try {
+    var o = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return JSON.stringify(o, null, 2);
+  } catch(e) { return String(raw); }
+}
+
+async function fetchExchangePriceList() {
+  var r = await fetch(EXCHANGE_PRICE_LIST);
+  var j = await r.json();
+  var data = j.data != null ? j.data : j;
+  epListCache = data;
+  return data;
+}
+
+function getEpEntry(symbolId) {
+  if (!epListCache) return null;
+  var k = String(symbolId);
+  if (epListCache[k]) return epListCache[k];
+  return epListCache[symbolId] || null;
+}
+
+function pickBenchMid(entry, preferEx) {
+  if (!entry || !entry.price) return null;
+  var prices = entry.price;
+  var ex = preferEx && prices[preferEx] ? preferEx : Object.keys(prices)[0];
+  if (!ex) return null;
+  var p = prices[ex];
+  var ask = parseFloat(p.ask || 0), bid = parseFloat(p.bid || 0);
+  if (ask > 0 && bid > 0) return (ask + bid) / 2;
+  if (ask > 0) return ask;
+  if (bid > 0) return bid;
+  return null;
+}
+
+function calcBnDepth1Pct(bids, asks, mid) {
+  if (!(mid > 0)) return {bid:0, ask:0};
+  var low = mid * 0.99, high = mid * 1.01;
+  var bidU = 0, askU = 0, i, p, q;
+  for (i = 0; i < bids.length; i++) {
+    p = parseFloat(bids[i][0]);
+    if (p >= low) bidU += p * parseFloat(bids[i][1]);
+  }
+  for (i = 0; i < asks.length; i++) {
+    p = parseFloat(asks[i][0]);
+    if (p <= high) askU += p * parseFloat(asks[i][1]);
+  }
+  return {bid: bidU, ask: askU};
+}
+
+function normDepthRows(arr, limit) {
+  limit = limit || 200;
+  return (arr || []).slice(0, limit).map(function(r) {
+    if (Array.isArray(r)) return [parseFloat(r[0]), parseFloat(r[1])];
+    return [parseFloat(r.price || 0), parseFloat(r.over_qty || r.qty || 0)];
+  }).filter(function(r) { return r[0] > 0 && r[1] > 0; });
+}
+
+function extractOurBook(d) {
+  if (!d || d.status !== 200 || !d.data) return {bids:[], asks:[], mid:0};
+  var data = d.data;
+  var stats = data.stats || {};
+  var mid = parseFloat(stats.mark_price || 0);
+  var rawAsk = (data.depth && data.depth.ask && data.depth.ask.length) ? data.depth.ask : (data.asks || []);
+  var rawBid = (data.depth && data.depth.bid && data.depth.bid.length) ? data.depth.bid : (data.bids || []);
+  var asks = normDepthRows(rawAsk).sort(function(a,b){ return a[0]-b[0]; });
+  var bids = normDepthRows(rawBid).sort(function(a,b){ return b[0]-a[0]; });
+  if (!(mid > 0) && bids.length && asks.length) {
+    mid = (bids[0][0] + asks[0][0]) / 2;
+  }
+  return {bids: bids, asks: asks, mid: mid};
+}
+
+function renderDepthBars(containerId, bids, asks, n) {
+  var el = document.getElementById(containerId);
+  if (!el) return;
+  n = n || 24;
+  var maxB = 0, maxA = 0, i, cum, bars = [];
+  cum = 0;
+  for (i = 0; i < Math.min(n, bids.length); i++) {
+    cum += parseFloat(bids[i][1]) * parseFloat(bids[i][0]);
+    maxB = Math.max(maxB, cum);
+  }
+  cum = 0;
+  for (i = 0; i < Math.min(n, asks.length); i++) {
+    cum += parseFloat(asks[i][1]) * parseFloat(asks[i][0]);
+    maxA = Math.max(maxA, cum);
+  }
+  var maxV = Math.max(maxB, maxA, 1);
+  var html = '<div class="depth-chart">';
+  for (i = Math.min(n, bids.length) - 1; i >= 0; i--) {
+    var hb = (parseFloat(bids[i][1]) * parseFloat(bids[i][0]) / maxV) * 100;
+    html += '<div class="depth-bar bid" style="height:'+Math.max(4,hb)+'%" title="买 '+bids[i][0]+'"></div>';
+  }
+  for (i = 0; i < Math.min(n, asks.length); i++) {
+    var ha = (parseFloat(asks[i][1]) * parseFloat(asks[i][0]) / maxV) * 100;
+    html += '<div class="depth-bar ask" style="height:'+Math.max(4,ha)+'%" title="卖 '+asks[i][0]+'"></div>';
+  }
+  html += '</div><div class="depth-legend">左绿=买盘累积USDT · 右红=卖盘累积USDT（示意）</div>';
+  el.innerHTML = html;
+}
+
 function renderDetail() {
   var item = getItem(curPid);
   if (!item) { document.getElementById('detail').innerHTML = '<div class="empty">请选择一个策略</div>'; return; }
@@ -388,10 +582,12 @@ function renderDetail() {
   var boxes = D.boxes[item.pid] || [];
   var sellBoxes = boxes.filter(function(b){return b.direction==-1||b.direction=='-1';});
   var buyBoxes  = boxes.filter(function(b){return b.direction==1||b.direction=='1';});
+  var tick = tickSize(item.price_precision);
+  var ep = getEpEntry(item.symbol_id);
+  var benchMid = ep ? pickBenchMid(ep, item.benchmark_exchange) : null;
 
   var html = '';
 
-  // 信息头
   html += '<div class="info-bar">';
   html += '<span class="info-sym">'+esc(sym)+'</span>';
   html += '<span class="info-sid">SID:'+item.symbol_id+' · PID:'+item.pid+'</span>';
@@ -401,25 +597,61 @@ function renderDetail() {
   html += '<span class="info-switch">总开关 <label class="sw"><input type="checkbox" '+(isOn?'checked':'')+' onchange="quickToggle(\'list\','+item.pid+',this.checked?1:0)"><span class="sl"></span></label></span>';
   html += '</div>';
 
-  // 参数卡片
+  // 对标价（exchangePriceList）
+  html += '<div class="market-card" id="epCard">';
+  html += '<div class="market-head"><h4>🏦 对标价格 · exchangePriceList</h4>';
+  html += '<button class="btn btn-ghost" style="font-size:11px;padding:4px 10px" onclick="refreshEpBlock()">🔄 刷新对标</button></div>';
+  html += '<div id="epBlockInner" style="padding:0 12px 12px">';
+  if (ep && ep.price) {
+    var rows = '';
+    Object.keys(ep.price).forEach(function(ex) {
+      var p = ep.price[ex];
+      rows += '<tr><td>'+esc(ex)+'</td><td style="color:var(--red)">'+esc(String(p.ask||'-'))+'</td><td style="color:var(--green)">'+esc(String(p.bid||'-'))+'</td><td>'+esc(String(p['时差']||p.time_out||'-'))+'</td></tr>';
+    });
+    html += '<div style="margin-bottom:8px;font-size:12px">交易对 <b>'+esc(ep.symbol||sym)+'</b>';
+    if (benchMid) html += ' · 对标中间价 <span class="ep-mid">'+benchMid.toFixed(8).replace(/\.?0+$/,'')+'</span>';
+    html += '</div>';
+    html += '<table class="ep-table"><thead><tr><th>交易所</th><th>卖一</th><th>买一</th><th>时差</th></tr></thead><tbody>'+rows+'</tbody></table>';
+    html += '<div class="pct-hint">价格精度 <b>'+item.price_precision+'</b> → 最小步长 <b>'+tick+'</b>。';
+    if (benchMid) {
+      html += ' 以中间价为 100%，区间百分比可对照下方 Box：例如 99%–100% 对应价格约 <b>'+(benchMid*0.99).toFixed(6)+'</b> – <b>'+benchMid.toFixed(6)+'</b>。';
+    }
+    html += '</div>';
+  } else {
+    html += '<div class="pct-hint" style="padding:8px">暂无该 symbol_id 的对标价，请点击「刷新对标」拉取 exchangePriceList。</div>';
+  }
+  html += '</div></div>';
+
+  // 深度对比
+  html += '<div class="market-card">';
+  html += '<div class="market-head"><h4>📊 深度对比（±1% USDT）· 铺单 vs Binance</h4>';
+  html += '<span id="wsStatus" class="ws-dot" title="WS 未连接"></span>';
+  html += '<button class="btn btn-ghost" style="font-size:11px;padding:4px 10px;margin-left:auto" onclick="refreshDepthNow()">🔄 刷新深度</button></div>';
+  html += '<div class="depth-compare">';
+  html += '<div class="depth-panel"><h5>铺单 depth API</h5><div id="depthOurBars"></div></div>';
+  html += '<div class="depth-panel"><h5>Binance depth</h5><div id="depthBnBars"></div></div>';
+  html += '</div>';
+  html += '<div class="ratio-row">';
+  html += '<span>±1% 深度占比（铺单/币安，取买卖较小值）：<span class="ratio-val" id="depthRatioVal">—</span></span>';
+  html += '<label>目标参考 <input type="range" id="depthTargetPct" min="10" max="100" value="30" oninput="document.getElementById(\'depthTargetLbl\').textContent=this.value+\'%\'"> <span id="depthTargetLbl">30%</span></label>';
+  html += '<span style="font-size:11px;color:var(--text3)">（滑块为运营目标区间示意，不写入数据库）</span>';
+  html += '</div></div>';
+
   html += '<div class="params-card">';
   html += '<div class="params-title">📋 策略参数</div>';
   html += '<div class="params-grid">';
-  var paramKeys = ['maker_tag','api_agent_host','unilateral_limit','benchmark_exchange','benchmark_type','strategy','trading_gap','contract_ratio','paving_ratio','price_step','price_precision','number_precision','depth_optimization','hedge_mode','is_knock','knock_data','not_hedge_number','created_at','updated_at'];
+  var paramKeys = ['maker_tag','api_agent_host','unilateral_limit','benchmark_exchange','benchmark_type','strategy','trading_gap','contract_ratio','paving_ratio','price_step','price_precision','number_precision','depth_optimization','hedge_mode','is_knock','not_hedge_number'];
   paramKeys.forEach(function(k) {
     var v = item[k];
     var display = fmtDisplay(k, v);
-    var isTime = (k==='created_at'||k==='updated_at');
-    if (isTime) {
-      html += '<div class="param"><div class="pl">'+label(LIST_LABELS,k)+'</div><div class="pv" style="color:var(--text3)">'+esc(display)+'</div></div>';
-    } else {
-      html += '<div class="param"><div class="pl">'+label(LIST_LABELS,k)+'</div>';
-      html += '<div class="pv editable" onclick="openListEdit('+item.pid+',\''+k+'\',this)">'+esc(display)+'</div></div>';
-    }
+    html += '<div class="param"><div class="pl">'+label(LIST_LABELS,k)+'</div>';
+    html += '<div class="pv editable" onclick="openListEdit('+item.pid+',\''+k+'\',this)">'+esc(display)+'</div></div>';
   });
+  var knockPretty = parseKnockPretty(item.knock_data);
+  html += '<div class="param" style="grid-column:1/-1"><div class="pl">'+label(LIST_LABELS,'knock_data')+'（JSON，点击编辑）</div>';
+  html += '<div class="knock-json" onclick="openListEdit('+item.pid+',\'knock_data\',this)">'+esc(knockPretty)+'</div></div>';
   html += '</div></div>';
 
-  // Box 卡片
   html += '<div class="box-card">';
   html += '<div class="box-title">📦 Box 配置层';
   html += '<span class="box-count box-count-sell">卖 '+sellBoxes.length+' 层</span>';
@@ -428,21 +660,30 @@ function renderDetail() {
 
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
-    html += '<th>方向</th><th>层</th><th>委笔数</th><th>价格区间</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期时间</th><th>开关</th><th>更新时间</th>';
+    html += '<th>方向</th><th>层</th><th>委笔数</th><th>价格区间</th><th>档位数</th><th>相对中间价%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期时间</th><th>开关</th>';
     html += '</tr></thead><tbody>';
     boxes.forEach(function(box) {
       var isSell = (box.direction==-1||box.direction=='-1');
+      var ticks = countPriceTicks(box.price_float, tick);
+      var pctTxt = '';
+      if (benchMid) {
+        var m = String(box.price_float||'').replace(/\s/g,'').match(/([\d.]+)-([\d.]+)/);
+        if (m) pctTxt = pctBandFromPrices(parseFloat(m[1]), parseFloat(m[2]), benchMid);
+      }
       html += '<tr>';
       html += '<td class="'+(isSell?'dir-sell':'dir-buy')+'">'+(isSell?'卖盘':'买盘')+'</td>';
       html += '<td style="font-weight:700">'+box.dom+'</td>';
-      html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+box.trust_num+'</span></td>';
+      html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+box.trust_num+'</span>';
+      if (ticks != null) html += ' <span style="color:var(--text3);font-weight:400">/ '+ticks+'</span>';
+      html += '</td>';
       html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(box.price_float)+'</span></td>';
+      html += '<td style="color:var(--purple);font-weight:700">'+(ticks!=null?ticks:'—')+'</td>';
+      html += '<td style="font-size:11px;color:var(--text2)">'+esc(pctTxt||'—')+'</td>';
       html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'number_float\',this)">'+esc(box.number_float)+'</span></td>';
       html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'change_trust_num\',this)">'+box.change_trust_num+'</span></td>';
       html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'change_number_float\',this)">'+esc(box.change_number_float)+'</span></td>';
       html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'change_survival_time\',this)">'+esc(box.change_survival_time)+'</span></td>';
       html += '<td><label class="sw"><input type="checkbox" '+(box.status==1?'checked':'')+' onchange="quickToggle(\'box\','+box.box_id+',this.checked?1:0)"><span class="sl"></span></label></td>';
-      html += '<td style="color:var(--text3);font-size:11px">'+esc(box.updated_at||'')+'</td>';
       html += '</tr>';
     });
     html += '</tbody></table></div>';
@@ -452,6 +693,93 @@ function renderDetail() {
   html += '</div>';
 
   document.getElementById('detail').innerHTML = html;
+  initDepthPanel(item, benchMid);
+}
+
+async function refreshEpBlock() {
+  var el = document.getElementById('epBlockInner');
+  if (el) el.innerHTML = '<span class="pct-hint">加载中...</span>';
+  try {
+    await fetchExchangePriceList();
+    renderDetail();
+  } catch(e) {
+    if (el) el.innerHTML = '<span style="color:var(--red)">'+esc(e.message)+'</span>';
+  }
+}
+
+var _lastOurDepth = null;
+var _lastBnDepth = null;
+
+async function refreshDepthNow() {
+  var item = getItem(curPid);
+  if (!item) return;
+  var sid = item.symbol_id;
+  var bnSym = String(item.symbol||'').replace(/_/g,'').toUpperCase();
+  try {
+    var ourJ = await fetch(DEPTH_OUR + sid).then(function(r){return r.json();});
+    _lastOurDepth = ourJ;
+    var our = extractOurBook(ourJ);
+    var mid = our.mid || item.benchmark_mid_cache || 0;
+    if (!(mid > 0) && _lastBnDepth && _lastBnDepth.bids && _lastBnDepth.bids.length) {
+      mid = (parseFloat(_lastBnDepth.bids[0][0])+parseFloat(_lastBnDepth.asks[0][0]))/2;
+    }
+    renderDepthBars('depthOurBars', our.bids, our.asks, 28);
+
+    var bnJ = await fetch(BN_PROXY + encodeURIComponent(bnSym)).then(function(r){return r.json();});
+    if (bnJ && bnJ.bids) {
+      _lastBnDepth = bnJ;
+      var bmid = mid;
+      if (!bmid && bnJ.bids.length && bnJ.asks.length) {
+        bmid = (parseFloat(bnJ.bids[0][0])+parseFloat(bnJ.asks[0][0]))/2;
+      }
+      renderDepthBars('depthBnBars', bnJ.bids, bnJ.asks, 28);
+      var o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
+      var b1 = calcBnDepth1Pct(bnJ.bids, bnJ.asks, bmid);
+      var rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
+      var rAsk = b1.ask > 0 ? o1.ask / b1.ask * 100 : null;
+      var rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
+      var rv = document.getElementById('depthRatioVal');
+      if (rv) rv.textContent = rMin != null ? rMin.toFixed(1)+'%' : '—（缺数据）';
+    } else {
+      document.getElementById('depthBnBars').innerHTML = '<div class="depth-legend">Binance 无此交易对或请求失败</div>';
+    }
+  } catch(e) {
+    toast('深度加载失败: '+e.message);
+  }
+}
+
+function initBinanceWs(symLower) {
+  if (bnWs) { try { bnWs.close(); } catch(x) {} bnWs = null; }
+  var url = 'wss://stream.binance.com:9443/ws/' + symLower + '@depth@100ms';
+  try {
+    bnWs = new WebSocket(url);
+    bnWs.onopen = function() {
+      var d = document.getElementById('wsStatus');
+      if (d) { d.className = 'ws-dot on'; d.title = 'Binance depth WS 已连接'; }
+    };
+    bnWs.onerror = bnWs.onclose = function() {
+      var d = document.getElementById('wsStatus');
+      if (d) { d.className = 'ws-dot err'; d.title = 'WS 断开'; }
+    };
+    bnWs.onmessage = function() {
+      if (bnWsDebounce) return;
+      bnWsDebounce = setTimeout(function() {
+        bnWsDebounce = null;
+        refreshDepthNow();
+      }, 800);
+    };
+  } catch(e) {
+    var d = document.getElementById('wsStatus');
+    if (d) { d.className = 'ws-dot err'; d.title = 'WS 不可用'; }
+  }
+}
+
+function initDepthPanel(item, benchMid) {
+  stopDepthLive();
+  refreshDepthNow();
+  depthPollTimer = setInterval(refreshDepthNow, 4000);
+  var symL = String(item.symbol||'').replace(/_/g,'').toLowerCase();
+  if (symL) initBinanceWs(symL);
 }
 
 // ========== 编辑 ==========
@@ -461,28 +789,59 @@ function openListEdit(pid, field, el) {
   editCtx = {type:'list', pid:pid, field:field};
   document.getElementById('editTitle').textContent = '策略 #'+pid+' · '+label(LIST_LABELS,field);
   document.getElementById('editLabel').textContent = label(LIST_LABELS,field);
-  var cur = el.textContent; if (cur==='—') cur='';
-  document.getElementById('editInput').value = cur;
+  var inp = document.getElementById('editInput');
+  var ta = document.getElementById('editTextarea');
+  var isJson = (field === 'knock_data');
+  if (isJson) {
+    inp.classList.add('hide');
+    ta.classList.add('show');
+    var row = getItem(pid);
+    ta.value = row && row.knock_data != null ? String(row.knock_data) : '';
+    setTimeout(function(){ ta.focus(); }, 100);
+  } else {
+    inp.classList.remove('hide');
+    ta.classList.remove('show');
+    var cur = el.textContent;
+    if (cur==='—') cur='';
+    inp.value = cur;
+    setTimeout(function(){ inp.focus(); }, 100);
+  }
   document.getElementById('editMask').classList.add('open');
-  setTimeout(function(){document.getElementById('editInput').focus();},100);
 }
 
 function openBoxEdit(boxId, field, el) {
   editCtx = {type:'box', box_id:boxId, field:field};
   document.getElementById('editTitle').textContent = 'Box #'+boxId+' · '+label(BOX_LABELS,field);
   document.getElementById('editLabel').textContent = label(BOX_LABELS,field);
+  document.getElementById('editInput').classList.remove('hide');
+  document.getElementById('editTextarea').classList.remove('show');
   document.getElementById('editInput').value = el.textContent;
   document.getElementById('editMask').classList.add('open');
   setTimeout(function(){document.getElementById('editInput').focus();},100);
 }
 
-function closeEdit() { document.getElementById('editMask').classList.remove('open'); editCtx={}; }
+function closeEdit() {
+  document.getElementById('editMask').classList.remove('open');
+  document.getElementById('editInput').classList.remove('hide');
+  document.getElementById('editTextarea').classList.remove('show');
+  editCtx={};
+}
 
 async function saveEdit() {
   var btn = document.getElementById('editSaveBtn');
   btn.disabled=true; btn.textContent='保存中...';
+  var val = document.getElementById('editTextarea').classList.contains('show')
+    ? document.getElementById('editTextarea').value.trim()
+    : document.getElementById('editInput').value;
+  if (editCtx.field === 'knock_data' && val) {
+    try { JSON.parse(val); } catch(e) {
+      toast('❌ JSON 格式错误: '+e.message);
+      btn.disabled=false; btn.textContent='💾 保存';
+      return;
+    }
+  }
   var fd = new FormData();
-  fd.append('value', document.getElementById('editInput').value);
+  fd.append('value', val);
   if (editCtx.type==='list') {
     fd.append('action','update_list');
     fd.append('pid', editCtx.pid);
