@@ -67,8 +67,8 @@ usort($procs, function($a, $b) {
 });
 
 // 统计
-$memWarn  = array_filter($procs, fn($p) => $p['mem'] >= 50 && $p['mem'] < 100);
-$memErr   = array_filter($procs, fn($p) => $p['mem'] >= 100);
+$memWarn  = array_filter($procs, function($p) { return $p['mem'] >= 50 && $p['mem'] < 100; });
+$memErr   = array_filter($procs, function($p) { return $p['mem'] >= 100; });
 $totalRun = count($procs);
 $totalFail= count($failed);
 
@@ -92,7 +92,7 @@ $types = array_unique(array_column($procs, 'type'));
 sort($types);
 
 // 服务器列表
-$servers = array_unique(array_map(fn($p) => $p['hostname'].'('.$p['ip'].')', $procs));
+$servers = array_unique(array_map(function($p) { return $p['hostname'].'('.$p['ip'].')'; }, $procs));
 sort($servers);
 
 $elapsed = round((microtime(true) - $t0) * 1000);

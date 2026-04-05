@@ -74,7 +74,7 @@ function parseDepthAnalyze(string $s): array {
 }
 function parseKNum(string $s): float {
     $s = trim($s);
-    return str_ends_with($s,'K') ? (float)substr($s,0,-1)*1000 : (float)$s;
+    return substr($s, -1) === 'K' ? (float)substr($s,0,-1)*1000 : (float)$s;
 }
 
 // 基于价格档位动态计算盘口差阈值（不同量级市场特征不同）
@@ -391,25 +391,29 @@ foreach($tickers as $sid=>$tk){
         'dev'=>$dev,'dev_sign'=>$devSign,'stale'=>$stale,
         'issues'=>$issues,'sev'=>$sev,
         'spread_warn'=>$spreadThr['warn'],'spread_err'=>$spreadThr['err'],
-        'srcs'=>array_map(fn($s)=>['n'=>$s['name'],'lat'=>$s['lat']],$ep['srcs']??[]),
+        'srcs'=>array_map(function($s){return ['n'=>$s['name'],'lat'=>$s['lat']];}, $ep['srcs']??[]),
         'ex_devs'=>$exDevs,
         'kline'=>$kline,'kline_age'=>$klineAge,'kline_ok'=>$klineOk,
         'base_score' => calcPriceScore($dev) + calcSpreadScore($spread, $spreadThr['warn'], $spreadThr['err']),
         'is_self_mm' => isset($selfMmSymbols[(int)$sid]), // 自主做市标记
     ];
 }
-usort($rows,fn($a,$b)=>sScore($b['sev'])-sScore($a['sev'])?:($b['dev']??0)<=>($a['dev']??0));
+usort($rows, function($a,$b){
+    $d = sScore($b['sev'])-sScore($a['sev']);
+    if ($d !== 0) return $d;
+    return ($b['dev']??0) <=> ($a['dev']??0);
+});
 
 $total  = count($rows);
-$errCnt = count(array_filter($rows,fn($r)=>$r['sev']==='error'));
-$wrnCnt = count(array_filter($rows,fn($r)=>$r['sev']==='warn'));
-$okCnt  = count(array_filter($rows,fn($r)=>$r['sev']==='ok'));
+$errCnt = count(array_filter($rows, function($r){return $r['sev']==='error';}));
+$wrnCnt = count(array_filter($rows, function($r){return $r['sev']==='warn';}));
+$okCnt  = count(array_filter($rows, function($r){return $r['sev']==='ok';}));
 $elapsed= round((microtime(true)-$t0)*1000);
 
 // 自主做市对比检测
 $panelSids = array_column($rows, 'sid');
-$selfMmInPanel = array_filter($selfMmSymbols, fn($name, $sid) => in_array($sid, $panelSids), ARRAY_FILTER_USE_BOTH);
-$selfMmMissing = array_filter($selfMmSymbols, fn($name, $sid) => !in_array($sid, $panelSids), ARRAY_FILTER_USE_BOTH);
+$selfMmInPanel = array_filter($selfMmSymbols, function($name, $sid) use ($panelSids) { return in_array($sid, $panelSids); }, ARRAY_FILTER_USE_BOTH);
+$selfMmMissing = array_filter($selfMmSymbols, function($name, $sid) use ($panelSids) { return !in_array($sid, $panelSids); }, ARRAY_FILTER_USE_BOTH);
 $selfMmCount = count($selfMmSymbols);
 $selfMmInPanelCount = count($selfMmInPanel);
 $selfMmMissingCount = count($selfMmMissing);
@@ -880,7 +884,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
     <div class="card-field" style="grid-column:span 2">
       <div class="fl">K线（<?= $kaStr ?>） H:<?= fp($kl['h']) ?> / L:<?= fp($kl['l']) ?></div>
       <?php $klineMsg = '✓ 价格在区间内';
-        if(!$r['kline_ok']){ foreach(array_reverse($r['issues']) as $iss){ if(str_starts_with($iss['t'],'K线:')){ $klineMsg='⚠ '.substr($iss['t'],3); break; } } }
+        if(!$r['kline_ok']){ foreach(array_reverse($r['issues']) as $iss){ if(substr($iss['t'],0,strlen('K线:'))==='K线:'){ $klineMsg='⚠ '.substr($iss['t'],strlen('K线:')); break; } } }
       ?>
       <div class="fv <?= $r['kline_ok']?'fv-ok':'fv-warn' ?>"><?= $klineMsg ?></div>
     </div>

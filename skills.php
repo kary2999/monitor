@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $skills = [];
         if (preg_match_all('/│\s+(✓ ready|✗ missing)\s+│\s+(.+?)\s+│\s+(.+?)\s+│/', $out ?? '', $m, PREG_SET_ORDER)) {
             foreach ($m as $row) {
-                $status = str_contains($row[1], '✓') ? 'ready' : 'missing';
+                $status = strpos($row[1], '✓') !== false ? 'ready' : 'missing';
                 $raw    = trim($row[2]);
                 preg_match('/([a-z0-9][\w\-]*)/i', $raw, $nm);
                 $skills[] = ['status'=>$status,'raw'=>$raw,'slug'=>strtolower($nm[1] ?? $raw),'desc'=>trim($row[3])];

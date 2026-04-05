@@ -151,15 +151,15 @@ tr:hover td{background:var(--bg3)}
       <div class="stat-label">已授权 IP</div>
     </div>
     <div class="stat-card">
-      <div class="stat-num"><?= count(array_filter($permissions, fn($p) => ($p['role'] ?? '') === 'root')) ?></div>
+      <div class="stat-num"><?= count(array_filter($permissions, function($p) { return ($p['role'] ?? '') === 'root'; })) ?></div>
       <div class="stat-label">管理员</div>
     </div>
     <div class="stat-card">
-      <div class="stat-num"><?= count(array_filter($permissions, fn($p) => ($p['role'] ?? '') === 'full')) ?></div>
+      <div class="stat-num"><?= count(array_filter($permissions, function($p) { return ($p['role'] ?? '') === 'full'; })) ?></div>
       <div class="stat-label">完全访问</div>
     </div>
     <div class="stat-card">
-      <div class="stat-num"><?= count(array_filter($permissions, fn($p) => in_array($p['role'] ?? '', ['limited', 'guest']))) ?></div>
+      <div class="stat-num"><?= count(array_filter($permissions, function($p) { return in_array($p['role'] ?? '', ['limited', 'guest']); })) ?></div>
       <div class="stat-label">受限/访客</div>
     </div>
   </div>

@@ -111,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
             $params[':search'] = "%{$search}%";
         } elseif ($search) {
             $cols = $pdo->query("SHOW COLUMNS FROM `{$table}`")->fetchAll(PDO::FETCH_COLUMN);
-            $conds = array_map(fn($c) => "`{$c}` LIKE :search", $cols);
+            $conds = array_map(function($c) { return "`{$c}` LIKE :search"; }, $cols);
             $where = 'WHERE ' . implode(' OR ', $conds);
             $params[':search'] = "%{$search}%";
         }
@@ -246,8 +246,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
         }
         
         $cols = array_keys($data);
-        $placeholders = array_map(fn($c) => ":{$c}", $cols);
-        $colsSql = implode(',', array_map(fn($c) => "`{$c}`", $cols));
+        $placeholders = array_map(function($c) { return ":{$c}"; }, $cols);
+        $colsSql = implode(',', array_map(function($c) { return "`{$c}`"; }, $cols));
         $valsSql = implode(',', $placeholders);
         
         $stmt = $pdo->prepare("INSERT INTO `{$table}` ({$colsSql}) VALUES ({$valsSql})");
@@ -303,7 +303,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
             if (!empty($rows)) {
                 $output .= implode(',', array_keys($rows[0])) . "\n";
                 foreach ($rows as $row) {
-                    $output .= implode(',', array_map(fn($v) => '"' . str_replace('"', '""', $v ?? '') . '"', $row)) . "\n";
+                    $output .= implode(',', array_map(function($v) { return '"' . str_replace('"', '""', $v === null ? '' : $v) . '"'; }, $row)) . "\n";
                 }
             }
             echo json_encode(['ok' => true, 'data' => $output, 'filename' => "{$table}.csv"]);
@@ -316,7 +316,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
             $output .= $create['Create Table'] . ";\n\n";
             
             foreach ($rows as $row) {
-                $vals = array_map(fn($v) => $v === null ? 'NULL' : "'" . addslashes($v) . "'", $row);
+                $vals = array_map(function($v) { return $v === null ? 'NULL' : "'" . addslashes($v) . "'"; }, $row);
                 $output .= "INSERT INTO `{$table}` VALUES (" . implode(',', $vals) . ");\n";
             }
             echo json_encode(['ok' => true, 'data' => $output, 'filename' => "{$table}.sql"]);
