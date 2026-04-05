@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>金融卡SKU导出表</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+* { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+
+body {
+  background: #f8fafc;
+  min-height: 100vh;
+}
+
+.header-gradient {
+  background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
+}
+
+.card {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.btn {
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 14px;
+  transition: all 0.2s;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-primary {
+  background: #3b82f6;
+  color: white;
+}
+.btn-primary:hover {
+  background: #2563eb;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+}
+
+.btn-success {
+  background: #22c55e;
+  color: white;
+}
+.btn-success:hover {
+  background: #16a34a;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.4);
+}
+
+.input-field {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 14px;
+  transition: all 0.2s;
+  background: white;
+}
+.input-field:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.table-container {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+thead {
+  background: #f1f5f9;
+}
+
+th {
+  padding: 14px 16px;
+  text-align: left;
+  font-weight: 600;
+  font-size: 13px;
+  color: #475569;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+td {
+  padding: 16px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+tr:hover td {
+  background: #f8fafc;
+}
+
+tr:last-child td {
+  border-bottom: none;
+}
+
+.card-image {
+  width: 140px;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  transition: transform 0.3s;
+}
+.card-image:hover {
+  transform: scale(1.05);
+}
+
+.img-placeholder {
+  width: 140px;
+  height: 90px;
+  background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: #94a3b8;
+  font-size: 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 2px dashed #cbd5e1;
+  transition: all 0.2s;
+}
+.img-placeholder:hover {
+  background: #e0f2fe;
+  border-color: #3b82f6;
+  color: #3b82f6;
+}
+
+.checkbox-custom {
+  width: 18px;
+  height: 18px;
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+
+.sku-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: monospace;
+}
+
+.ip-text {
+  font-family: 'SF Mono', Monaco, monospace;
+  font-size: 12px;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.card-number {
+  font-family: 'SF Mono', Monaco, monospace;
+  font-weight: 600;
+  color: #1e293b;
+  letter-spacing: 0.5px;
+}
+
+.time-text {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.ocr-text {
+  font-size: 12px;
+  color: #64748b;
+  max-width: 280px;
+  line-height: 1.5;
+}
+
+.status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.stats-pills {
+  display: flex;
+  gap: 12px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  font-size: 13px;
+}
+
+.pill-value {
+  font-weight: 600;
+  color: #1e293b;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.loading {
+  animation: pulse 1.5s infinite;
+}
+</style>
+</head>
+<body>
+
+<!-- 顶部标题 -->
+<div class="header-gradient py-6 mb-6">
+  <h1 class="text-2xl font-bold text-white text-center">💳 金融卡SKU导出表</h1>
+</div>
+
+<div class="max-w-[1400px] mx-auto px-6 pb-8">
+
+  <!-- 筛选区域 -->
+  <div class="card p-5 mb-6">
+    <div class="flex flex-wrap items-center gap-4">
+      <div class="flex items-center gap-2">
+        <span class="text-sm text-gray-600 font-medium">开始时间：</span>
+        <input id="start_time" type="datetime-local" class="input-field">
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-sm text-gray-600 font-medium">结束时间：</span>
+        <input id="end_time" type="datetime-local" class="input-field">
+      </div>
+      <button id="fetchBtn" class="btn btn-primary">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+        </svg>
+        查询
+      </button>
+      <button id="exportBtn" class="btn btn-success">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+        导出选中为 Excel
+      </button>
+      
+      <div class="stats-pills ml-auto">
+        <div class="pill">
+          <span class="text-gray-500">总数</span>
+          <span class="pill-value" id="statTotal">-</span>
+        </div>
+        <div class="pill">
+          <span class="text-gray-500">已选</span>
+          <span class="pill-value text-green-600" id="statSelected">0</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 表格 -->
+  <div class="card table-container">
+    <table>
+      <thead>
+        <tr>
+          <th class="w-12 text-center">
+            <input type="checkbox" id="selectAll" class="checkbox-custom">
+          </th>
+          <th class="w-20">ID</th>
+          <th>卡号</th>
+          <th>SKU</th>
+          <th>图片</th>
+          <th>IP</th>
+          <th>录入时间</th>
+          <th>解析文本</th>
+        </tr>
+      </thead>
+      <tbody id="dataBody"></tbody>
+    </table>
+    
+    <div class="status-bar">
+      <span id="statusBox">准备就绪</span>
+      <span id="statTime"></span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let tableData = [];
+
+function updateStats() {
+  const selectedCount = document.querySelectorAll('.rowCheck:checked').length;
+  document.getElementById('statSelected').textContent = selectedCount;
+}
+
+async function fetchData(){
+  const startInput = document.getElementById('start_time').value;
+  const endInput = document.getElementById('end_time').value;
+  const statusBox = document.getElementById('statusBox');
+  const tbody = document.getElementById('dataBody');
+  const selectAll = document.getElementById('selectAll');
+  const fetchBtn = document.getElementById('fetchBtn');
+
+  fetchBtn.disabled = true;
+  fetchBtn.innerHTML = '<svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/></svg> 加载中';
+
+  tbody.innerHTML = '<tr><td colspan="8" class="p-12 text-center text-gray-400"><span class="loading">⏳ 正在加载数据...</span></td></tr>';
+  statusBox.textContent = '加载中...';
+
+  const start_time = startInput ? Math.floor(new Date(startInput).getTime()/1000) : 1;
+  const end_time = endInput ? Math.floor(new Date(endInput).getTime()/1000) : 180000000000;
+  const url = `https://app.hxexchge.com/ex/csvList?limit=100000&start_time=${start_time}&end_time=${end_time}`;
+
+  try{
+    const res = await fetch(url);
+    const json = await res.json();
+    if(json.status!==200) throw new Error(json.msg||'接口错误');
+    tableData = json.data || [];
+
+    document.getElementById('statTotal').textContent = tableData.length;
+    document.getElementById('statTime').textContent = `耗时 ${json.extend?.runtime || '-'} | ${json.extend?.date || ''}`;
+
+    if(tableData.length === 0){
+      tbody.innerHTML = '<tr><td colspan="8" class="p-12 text-center text-gray-400">📭 暂无数据</td></tr>';
+      statusBox.textContent = '暂无数据';
+      return;
+    }
+
+    tbody.innerHTML = tableData.map((row, idx)=>`
+      <tr>
+        <td class="text-center">
+          <input type="checkbox" class="rowCheck checkbox-custom" data-index="${idx}" onchange="updateStats()">
+        </td>
+        <td class="text-gray-500 text-sm">${row.ID ?? ''}</td>
+        <td><span class="card-number">${row['卡号'] ?? ''}</span></td>
+        <td><span class="sku-badge">${row.SKU ?? ''}</span></td>
+        <td>
+          <div class="img-placeholder" data-id="${row.ID}">📷 点击加载</div>
+        </td>
+        <td><span class="ip-text">${row.ip ?? ''}</span></td>
+        <td><span class="time-text">${row['录入时间'] ?? ''}</span></td>
+        <td><span class="ocr-text">${row['orc_text'] ?? ''}</span></td>
+      </tr>
+    `).join('');
+
+    statusBox.textContent = `✅ 共 ${tableData.length} 条数据`;
+    selectAll.checked = false;
+    selectAll.onchange = () => {
+      document.querySelectorAll('.rowCheck').forEach(cb => cb.checked = selectAll.checked);
+      updateStats();
+    };
+
+    document.querySelectorAll('.img-placeholder').forEach(div => {
+      div.onclick = async () => {
+        if(div.dataset.loaded) return;
+        const id = div.dataset.id;
+        div.textContent = '⏳ 加载中...';
+        try {
+          const res = await fetch(`https://app.hxexchge.com/ex/csvImg?id=${id}`);
+          const json = await res.json();
+          if(json.status !== 200) throw new Error(json.msg);
+          const content = json.data?.content || '';
+          const img = document.createElement('img');
+          img.src = `data:image/jpeg;base64,${content}`;
+          img.className = 'card-image';
+          div.replaceWith(img);
+          div.dataset.loaded = true;
+        } catch(err) {
+          div.textContent = '❌ 失败';
+        }
+      };
+    });
+
+  } catch(err) {
+    tbody.innerHTML = `<tr><td colspan="8" class="p-12 text-center text-red-500">❌ 加载失败：${err.message}</td></tr>`;
+    statusBox.textContent = '加载失败';
+  } finally {
+    fetchBtn.disabled = false;
+    fetchBtn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg> 查询';
+  }
+}
+
+function exportSelected(){
+  const selectedIndexes = Array.from(document.querySelectorAll('.rowCheck'))
+    .filter(cb => cb.checked)
+    .map(cb => parseInt(cb.dataset.index));
+  if(selectedIndexes.length === 0){
+    alert('⚠️ 请先选择要导出的记录');
+    return;
+  }
+  const exportData = selectedIndexes.map(i => {
+    const r = tableData[i];
+    return { ID: r.ID, 卡号: r['卡号'], SKU: r.SKU, IP: r.ip, 录入时间: r['录入时间'] };
+  });
+  const ws = XLSX.utils.json_to_sheet(exportData);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '导出数据');
+  XLSX.writeFile(wb, `金融卡SKU_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+document.getElementById('fetchBtn').onclick = fetchData;
+document.getElementById('exportBtn').onclick = exportSelected;
+
+fetchData();
+</script>
+</body>
+</html>

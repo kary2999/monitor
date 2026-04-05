@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 280px;
+      background: #0d1117;
+      color: #c9d1d9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      font-size: 13px;
+    }
+    .header {
+      background: linear-gradient(135deg, #238636 0%, #1f6feb 100%);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .header-icon { font-size: 24px; }
+    .header-text h1 { font-size: 15px; font-weight: 700; color: #fff; }
+    .header-text p { font-size: 11px; color: rgba(255,255,255,0.7); margin-top: 2px; }
+    
+    .status-bar {
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #3fb950;
+      animation: pulse 2s infinite;
+    }
+    .status-dot.busy { background: #f0883e; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    .status-text { flex: 1; font-size: 12px; color: #8b949e; }
+    .status-task { font-size: 11px; color: #c9d1d9; margin-top: 2px; }
+    
+    .nav { padding: 8px; }
+    .nav-group { margin-bottom: 6px; }
+    .nav-title {
+      font-size: 10px;
+      font-weight: 700;
+      color: #6e7681;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 6px 8px 4px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s;
+      text-decoration: none;
+      color: #c9d1d9;
+    }
+    .nav-item:hover { background: #21262d; }
+    .nav-item-icon { font-size: 16px; width: 20px; text-align: center; }
+    .nav-item-text { flex: 1; }
+    .nav-item-badge {
+      background: #30363d;
+      color: #8b949e;
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 10px;
+    }
+    
+    .footer {
+      border-top: 1px solid #30363d;
+      padding: 10px 14px;
+      display: flex;
+      gap: 8px;
+    }
+    .footer-btn {
+      flex: 1;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #30363d;
+      background: #21262d;
+      color: #c9d1d9;
+      font-size: 11px;
+      cursor: pointer;
+      text-align: center;
+      text-decoration: none;
+      display: block;
+    }
+    .footer-btn:hover { border-color: #58a6ff; color: #58a6ff; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-icon">📊</div>
+    <div class="header-text">
+      <h1>铺单监控系统</h1>
+      <p>34.84.1.127</p>
+    </div>
+  </div>
+  
+  <div class="status-bar">
+    <div class="status-dot" id="statusDot"></div>
+    <div>
+      <div class="status-text" id="statusText">检测中...</div>
+      <div class="status-task" id="statusTask"></div>
+    </div>
+  </div>
+  
+  <div class="nav">
+    <div class="nav-group">
+      <div class="nav-title">监控面板</div>
+      <a class="nav-item" href="http://34.84.1.127/monitor/" target="_blank">
+        <span class="nav-item-icon">📈</span>
+        <span class="nav-item-text">铺单监控</span>
+      </a>
+      <a class="nav-item" href="http://34.84.1.127/monitor/services.php" target="_blank">
+        <span class="nav-item-icon">🖥️</span>
+        <span class="nav-item-text">服务状态</span>
+      </a>
+      <a class="nav-item" href="http://34.84.1.127/monitor/tools.php" target="_blank">
+        <span class="nav-item-icon">🧰</span>
+        <span class="nav-item-text">工具箱</span>
+      </a>
+      <a class="nav-item" href="http://34.84.1.127/monitor/skills.php" target="_blank">
+        <span class="nav-item-icon">🔌</span>
+        <span class="nav-item-text">Skills 管理</span>
+      </a>
+    </div>
+    
+    <div class="nav-group">
+      <div class="nav-title">其他</div>
+      <a class="nav-item" href="http://34.84.1.127/golang/" target="_blank">
+        <span class="nav-item-icon">🐹</span>
+        <span class="nav-item-text">Go 学习</span>
+        <span class="nav-item-badge">11天</span>
+      </a>
+      <a class="nav-item" href="http://34.84.1.127/supervisor/" target="_blank">
+        <span class="nav-item-icon">⚙️</span>
+        <span class="nav-item-text">Supervisor</span>
+      </a>
+      <a class="nav-item" href="http://34.84.1.127/dashboard/" target="_blank">
+        <span class="nav-item-icon">📋</span>
+        <span class="nav-item-text">行为监控</span>
+      </a>
+    </div>
+  </div>
+  
+  <div class="footer">
+    <a class="footer-btn" href="http://34.84.1.127/monitor/tools/depth.php" target="_blank">深度观察</a>
+    <a class="footer-btn" href="http://34.84.1.127/monitor/tools/price.php" target="_blank">价格面板</a>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

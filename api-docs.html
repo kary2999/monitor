@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache">
+<title>Spot API</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--side:250px;--head:48px}
+body{font:13px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;color:#1a1a1a;background:#fff}
+
+.head{height:var(--head);border-bottom:1px solid #e5e5e5;display:flex;align-items:center;padding:0 16px;position:fixed;top:0;left:0;right:0;z-index:99;background:#fff}
+.head-logo{font-weight:600}
+.head-ver{margin-left:8px;font-size:11px;color:#666}
+.head-nav{display:flex;gap:4px;margin-left:24px}
+.head-nav a{padding:6px 12px;color:#666;text-decoration:none;font-size:12px;border-radius:4px}
+.head-nav a:hover{background:#f5f5f5}
+.head-nav a.on{background:#f0f0f0;color:#1a1a1a}
+.head-search{margin-left:auto;display:flex;align-items:center;gap:6px;padding:6px 12px;background:#f5f5f5;border-radius:6px;color:#999;font-size:12px;cursor:pointer}
+
+.side{width:var(--side);position:fixed;top:var(--head);left:0;bottom:0;border-right:1px solid #e5e5e5;overflow-y:auto;background:#fafafa;font-size:12px}
+.side-jump{margin:12px;padding:8px 12px;background:#fff;border:1px solid #e5e5e5;border-radius:6px;color:#999;font-size:11px;cursor:pointer}
+.side-group{padding:8px 0}
+.side-title{padding:6px 16px;font-size:10px;font-weight:600;color:#999;text-transform:uppercase}
+.side-item{display:flex;align-items:center;justify-content:space-between;padding:7px 16px;cursor:pointer;color:#666}
+.side-item:hover{background:#f0f0f0}
+.side-item.on{background:#e3f2fd;color:#1976d2}
+.side-item .m{font-size:9px;font-weight:600;padding:2px 6px;border-radius:3px;background:#e8f5e9;color:#2e7d32}
+.side-item .m.post{background:#fff3e0;color:#e65100}
+.side-item .arrow{color:#ccc}
+
+.wrap{margin-left:var(--side);margin-top:var(--head);display:flex;justify-content:center}
+.doc{flex:0 0 560px;padding:24px 32px;border-right:1px solid #e5e5e5}
+.panel{flex:0 0 420px;background:#fafafa;display:flex;flex-direction:column;position:sticky;top:var(--head);height:calc(100vh - var(--head));overflow-y:auto}
+
+.doc h1{font-size:22px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:12px}
+.doc h1 .ask{font-size:11px;color:#999;font-weight:400;padding:4px 10px;border:1px solid #e5e5e5;border-radius:4px;cursor:not-allowed;opacity:0.6}
+.doc h1 .ask:hover::after{content:'Coming Soon';position:absolute;background:#333;color:#fff;padding:4px 8px;border-radius:4px;font-size:10px;margin-left:8px;white-space:nowrap}
+.doc .url{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+.doc .url .m{font-size:10px;font-weight:700;padding:3px 8px;border-radius:4px;background:#e8f5e9;color:#2e7d32}
+.doc .url code{font:12px/1 ui-monospace,monospace;color:#666}
+.doc .desc{color:#666;margin-bottom:20px}
+
+.doc h3{font-size:13px;font-weight:600;margin:20px 0 12px;display:flex;align-items:center;gap:8px}
+.doc h3 .link{font-size:11px;color:#1976d2;font-weight:400;cursor:pointer}
+
+.recent{border:1px solid #e5e5e5;border-radius:6px;margin-bottom:20px}
+.recent-head{display:flex;padding:10px 14px;background:#fafafa;border-bottom:1px solid #e5e5e5;font-size:10px;font-weight:600;color:#999;text-transform:uppercase}
+.recent-head span{flex:1}
+.recent-body{padding:20px 14px;color:#999;font-size:12px;text-align:center}
+
+.headers{border:1px solid #e5e5e5;border-radius:6px;padding:14px;margin-bottom:20px}
+.headers-row{display:flex;align-items:center;gap:10px}
+.headers-name{font:12px ui-monospace,monospace;font-weight:600}
+.headers-type{font-size:11px;color:#999}
+.headers-desc{font-size:11px;color:#666;margin-top:4px}
+.headers-input{margin-left:auto;padding:6px 10px;border:1px solid #e5e5e5;border-radius:4px;font:11px ui-monospace,monospace;width:160px}
+
+.resp{border:1px solid #e5e5e5;border-radius:6px;overflow:hidden}
+.resp-code{display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer}
+.resp-code::before{content:"";width:8px;height:8px;border-radius:50%;background:#4caf50}
+.resp-code span{font-weight:500}
+.resp-code .arrow{margin-left:auto;color:#ccc}
+.resp-body{padding:14px;border-top:1px solid #e5e5e5;background:#fafafa}
+.resp-body-title{font-size:10px;font-weight:600;color:#999;text-transform:uppercase;margin-bottom:10px}
+.resp-field{padding:10px 12px;background:#fff;border:1px solid #e5e5e5;border-radius:4px;margin-bottom:6px}
+.resp-field-head{display:flex;align-items:center;gap:6px}
+.resp-field-name{font:12px ui-monospace,monospace;font-weight:500}
+.resp-field-type{font-size:10px;color:#7c4dff}
+.resp-field-desc{font-size:11px;color:#666;margin-top:2px}
+
+/* Panel */
+.p-section{border-bottom:1px solid #e5e5e5}
+.p-title{padding:12px 16px;font-size:10px;font-weight:600;color:#999;text-transform:uppercase;background:#fff;display:flex;justify-content:space-between}
+.p-title span{font-size:9px;color:#999;font-weight:400}
+
+.lang-grid{display:flex;gap:6px;padding:12px 16px;background:#fff}
+.lang-btn{display:flex;flex-direction:column;align-items:center;padding:10px 14px;border-radius:8px;cursor:pointer;border:1px solid #e5e5e5;min-width:56px;background:#fafafa;transition:all .15s}
+.lang-btn:hover{background:#fff;border-color:#1976d2;transform:translateY(-1px)}
+.lang-btn.on{background:#e3f2fd;border-color:#1976d2;box-shadow:0 2px 4px rgba(25,118,210,.15)}
+.lang-btn-icon{font-size:20px;margin-bottom:4px;line-height:1}
+.lang-btn-name{font-size:10px;font-weight:600;color:#333}
+
+.cred{padding:12px 16px;background:#fff}
+.cred-row{display:flex;align-items:center;gap:8px}
+.cred-label{font-size:11px;color:#666;min-width:45px}
+.cred-input{flex:1;padding:7px 10px;border:1px solid #e5e5e5;border-radius:4px;font:11px ui-monospace,monospace}
+.cred-input:focus{outline:none;border-color:#1976d2}
+.cred-lock{color:#ccc;font-size:14px}
+
+.code{background:#1e1e1e;margin:12px}
+.code-head{padding:8px 12px;display:flex;justify-content:space-between;align-items:center}
+.code-title{font-size:11px;color:#999;display:flex;align-items:center;gap:6px}
+.code-title::before{content:"▼";font-size:8px}
+.code-tabs{display:flex;gap:2px}
+.code-tab{padding:4px 8px;font-size:10px;color:#999;border-radius:4px;cursor:pointer}
+.code-tab:hover{background:#333}
+.code-tab.on{background:#333;color:#fff}
+.code-body{padding:12px;padding-left:0;font:11px/1.6 ui-monospace,monospace;color:#d4d4d4;display:flex}
+.code-nums{width:28px;text-align:right;padding-right:10px;color:#666;user-select:none}
+.code-text{flex:1;white-space:pre-wrap;word-break:break-all}
+.code-copy{position:absolute;right:12px;top:8px;background:none;border:none;color:#666;cursor:pointer}
+
+.try{padding:12px;background:#1e1e1e}
+.try-btn{width:100%;padding:12px;background:#1976d2;border:none;border-radius:6px;color:#fff;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 2px 4px rgba(25,118,210,0.3)}
+.try-btn:hover{background:#1565c0;box-shadow:0 4px 8px rgba(25,118,210,0.4)}
+
+.result{margin:0 12px 12px;border-radius:4px;overflow:hidden}
+.result.ok{border:2px solid #4caf50}
+.result.err{border:2px solid #f44336}
+.result-head{padding:8px 12px;display:flex;align-items:center;gap:8px;background:#fff}
+.result-status{font-size:11px;font-weight:500;display:flex;align-items:center;gap:6px}
+.result-status::before{content:"";width:6px;height:6px;border-radius:50%}
+.result.ok .result-status::before{background:#4caf50}
+.result.err .result-status::before{background:#f44336}
+.result-copy{margin-left:auto;background:none;border:none;color:#999;cursor:pointer;font-size:12px}
+.result-body{padding:12px;background:#fff;max-height:200px;overflow:auto;font:11px/1.5 ui-monospace,monospace;color:#333}
+
+.params{padding:12px 16px;background:#fff}
+.param-row{margin-bottom:12px}
+.param-row:last-child{margin-bottom:0}
+.param-label{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.param-name{font:11px ui-monospace,monospace;font-weight:500}
+.param-type{font-size:10px;color:#7c4dff}
+.param-req{font-size:9px;color:#f44336}
+.param-input{width:100%;padding:7px 10px;border:1px solid #e5e5e5;border-radius:4px;font:11px ui-monospace,monospace}
+.param-input:focus{outline:none;border-color:#1976d2}
+.param-hint{font-size:10px;color:#999;margin-top:3px}
+</style>
+</head>
+<body>
+
+<header class="head">
+    <span class="head-logo">v1.0</span>
+    <span class="head-ver">▾</span>
+    <nav class="head-nav">
+        <a href="#">📖 Guides</a>
+        <a href="#" class="on">&lt;&gt; API Reference</a>
+        <a href="#">📋 Changelog</a>
+    </nav>
+    <div class="head-search">🔍 Search ⌘K</div>
+</header>
+
+<aside class="side">
+    <div class="side-jump">JUMP TO ⌘/</div>
+    <div class="side-group">
+        <div class="side-title">OVERVIEW</div>
+        <div class="side-item" onclick="showSign()">🔐 Signature 签名算法</div>
+    </div>
+    <div id="side-nav"></div>
+</aside>
+
+<div class="wrap">
+    <main class="doc" id="doc"></main>
+    <aside class="panel" id="panel">
+        <div class="p-section">
+            <div class="p-title">LANGUAGE</div>
+            <div class="lang-grid">
+                <div class="lang-btn on" data-l="shell"><div class="lang-btn-icon">//</div><div class="lang-btn-name">Shell</div></div>
+                <div class="lang-btn" data-l="node"><div class="lang-btn-icon">⬢</div><div class="lang-btn-name">Node</div></div>
+                <div class="lang-btn" data-l="php"><div class="lang-btn-icon">🐘</div><div class="lang-btn-name">PHP</div></div>
+                <div class="lang-btn" data-l="py"><div class="lang-btn-icon">🐍</div><div class="lang-btn-name">Python</div></div>
+                <div class="lang-btn" data-l="go"><div class="lang-btn-icon">◆</div><div class="lang-btn-name">Go</div></div>
+            </div>
+        </div>
+        <div class="p-section" id="cred-section" style="display:none">
+            <div class="p-title">CREDENTIALS <span>HEADER ⓘ</span></div>
+            <div class="cred">
+                <div class="cred-row">
+                    <span class="cred-label">Header</span>
+                    <input class="cred-input" id="i-key" placeholder="X-API-KEY">
+                    <span class="cred-lock">🔒</span>
+                </div>
+            </div>
+        </div>
+        <div class="p-section" id="param-section" style="display:none">
+            <div class="p-title">PARAMETERS 参数</div>
+            <div class="params" id="params"></div>
+        </div>
+        <div class="code" style="position:relative">
+            <div class="code-head">
+                <span class="code-title">cURL Request</span>
+                <div class="code-tabs">
+                    <span class="code-tab on" data-l="shell">cURL</span>
+                    <span class="code-tab" data-l="node">JS</span>
+                    <span class="code-tab" data-l="php">PHP</span>
+                    <span class="code-tab" data-l="py">Python</span>
+                    <span class="code-tab" data-l="go">Go</span>
+                </div>
+            </div>
+            <button class="code-copy" onclick="copyCode()">📋</button>
+            <div class="code-body">
+                <div class="code-nums" id="code-nums">1</div>
+                <div class="code-text" id="code-text">curl --request GET</div>
+            </div>
+        </div>
+        <div class="try">
+            <button class="try-btn" onclick="send()">Try It!</button>
+        </div>
+        <div class="result" id="result" style="display:none">
+            <div class="result-head">
+                <span class="result-status" id="result-status">200 - Result</span>
+                <button class="result-copy" onclick="copyResult()">📋</button>
+            </div>
+            <div class="result-body"><pre id="result-body"></pre></div>
+        </div>
+    </aside>
+</div>
+
+<script>
+const B='https://app.nn88zl.com/spot/read';
+const A={
+pub:[
+{m:'GET',p:'/sapi/test',n:'Test 连通测试',ps:[],rs:[{n:'status',t:'int',d:'状态码 200=成功'},{n:'params',t:'object',d:'请求参数回显'},{n:'header',t:'object',d:'请求头信息'}]},
+{m:'GET',p:'/sapi/time',n:'Time 服务器时间',ps:[],rs:[{n:'time',t:'int',d:'服务器时间戳(毫秒 ms)'}]},
+{m:'GET',p:'/pub/depth',n:'Depth 深度',ps:[{n:'symbol_id',t:'int',r:1,h:'22',d:'Trading pair ID 交易对ID'},{n:'size',t:'int',h:'10',d:'Depth levels (default 20) 深度条数'},{n:'app_id',t:'str',r:1,h:'AwyOTFRlsfQ5mRkqwCNaEd5T',d:'应用ID'}],rs:[{n:'depth.b',t:'array',d:'Bids 买盘 [[price, qty], ...] 按价格降序'},{n:'depth.a',t:'array',d:'Asks 卖盘 [[price, qty], ...] 按价格升序'},{n:'depth.b[][0]',t:'string',d:'买盘价格 Price'},{n:'depth.b[][1]',t:'string',d:'买盘数量 Quantity'},{n:'depth.a[][0]',t:'string',d:'卖盘价格 Price'},{n:'depth.a[][1]',t:'string',d:'卖盘数量 Quantity'}]},
+{m:'GET',p:'/pub/kline',n:'Kline K线',ps:[{n:'symbol_id',t:'int',r:1,h:'22',d:'交易对ID'},{n:'from',t:'int',r:1,h:'1700000000',d:'开始时间戳(秒)'},{n:'to',t:'int',r:1,h:'1700086400',d:'结束时间戳(秒)'},{n:'resolution',t:'str',r:1,h:'1',d:'周期 1/5/15/30/60/240/D'},{n:'app_id',t:'str',r:1,h:'AwyOTFRlsfQ5mRkqwCNaEd5T',d:'应用ID'}],rs:[{n:'kline',t:'array',d:'K线数据数组'},{n:'kline[].t',t:'int',d:'时间戳(秒)'},{n:'kline[].o',t:'string',d:'开盘价 Open'},{n:'kline[].h',t:'string',d:'最高价 High'},{n:'kline[].l',t:'string',d:'最低价 Low'},{n:'kline[].c',t:'string',d:'收盘价 Close'},{n:'kline[].v',t:'string',d:'成交量 Volume'}]},
+{m:'GET',p:'/pub/ticker',n:'Ticker 行情',ps:[{n:'app_id',t:'str',r:1,h:'AwyOTFRlsfQ5mRkqwCNaEd5T',d:'应用ID'}],rs:[{n:'__fields_1',t:'array',d:'字段顺序定义'},{n:'__list',t:'array',d:'行情数据列表(按__fields_1顺序)'},{n:'__list[][0]',t:'int',d:'symbol_id 交易对ID'},{n:'__list[][1]',t:'string',d:'name 交易对名称(如btc_usdt)'},{n:'__list[][2]',t:'string',d:'last 最新价'},{n:'__list[][3]',t:'string',d:'ask 卖一价'},{n:'__list[][4]',t:'string',d:'bid 买一价'},{n:'__list[][5]',t:'number',d:'high 24h最高价'},{n:'__list[][6]',t:'number',d:'low 24h最低价'},{n:'__list[][7]',t:'number',d:'24v 24h成交量(已弃用)'},{n:'__list[][8]',t:'string',d:'num 成交笔数'},{n:'__list[][9]',t:'string',d:'vol 成交量'},{n:'__list[][10]',t:'string',d:'price_change 价格变动'},{n:'__list[][11]',t:'string',d:'price_change_percent 涨跌幅(%)'},{n:'__list[][12]',t:'string',d:'market_cap 市值'},{n:'__list[][13]',t:'string',d:'supply_num 流通量'},{n:'__list[][14]',t:'array',d:'currency 多币种价格[cny,cnye,hkd,usd,aed,jpy,krw,vnd]'}]},
+{m:'GET',p:'/pub/tickerPrice',n:'Price 价格',ps:[{n:'app_id',t:'str',r:1,h:'AwyOTFRlsfQ5mRkqwCNaEd5T',d:'应用ID'}],rs:[{n:'{symbol_id}',t:'object',d:'以symbol_id为键的价格对象'},{n:'{id}.time',t:'int',d:'数据时间戳(秒)'},{n:'{id}.symbol',t:'string',d:'交易对名称(如BTC_USDT)'},{n:'{id}.last',t:'number',d:'最新成交价'},{n:'{id}.ask',t:'string',d:'卖一价(最低卖价)'},{n:'{id}.bid',t:'string',d:'买一价(最高买价)'},{n:'{id}.high',t:'number',d:'24h最高价'},{n:'{id}.low',t:'number',d:'24h最低价'},{n:'{id}.price_change',t:'string',d:'24h价格变动'},{n:'{id}.price_change_percent',t:'string',d:'24h涨跌幅(%)'},{n:'{id}.num',t:'string',d:'24h成交笔数'},{n:'{id}.vol',t:'string',d:'24h成交量'},{n:'{id}.amt',t:'string',d:'24h成交额'}]},
+{m:'GET',p:'/pub/exchangeInfo',n:'ExchangeInfo 规则',ps:[{n:'app_id',t:'str',r:1,h:'AwyOTFRlsfQ5mRkqwCNaEd5T',d:'应用ID'}],rs:[{n:'symbols',t:'array',d:'交易对列表'},{n:'symbols[].symbol_id',t:'int',d:'交易对ID'},{n:'symbols[].name',t:'string',d:'交易对名称(如btc_usdt)'},{n:'symbols[].base_item',t:'string',d:'基础货币(如BTC)'},{n:'symbols[].quote_item',t:'string',d:'计价货币(如USDT)'},{n:'symbols[].price_precision',t:'int',d:'价格精度(小数位数)'},{n:'symbols[].qty_precision',t:'int',d:'数量精度(小数位数)'},{n:'symbols[].min_qty',t:'string',d:'最小下单数量'},{n:'symbols[].min_amount',t:'string',d:'最小下单金额'},{n:'symbols[].status',t:'int',d:'状态 1=可交易'}]},
+{m:'GET',p:'/pub/trades',n:'Trades 成交',ps:[{n:'symbol_id',t:'int',r:1,h:'22',d:'交易对ID'},{n:'limit',t:'int',h:'20',d:'返回条数(默认20,最大100)'},{n:'app_id',t:'str',r:1,h:'AwyOTFRlsfQ5mRkqwCNaEd5T',d:'应用ID'}],rs:[{n:'trades',t:'array',d:'成交记录列表'},{n:'trades[].trade_id',t:'int',d:'成交ID'},{n:'trades[].price',t:'string',d:'成交价格'},{n:'trades[].qty',t:'string',d:'成交数量'},{n:'trades[].amount',t:'string',d:'成交金额'},{n:'trades[].direction',t:'int',d:'成交方向 1=买入(主动买) -1=卖出(主动卖)'},{n:'trades[].time',t:'int',d:'成交时间戳(毫秒)'}]}
+],
+sapi:[
+{m:'POST',p:'/sapi/order',n:'Order 下单',auth:1,ps:[{n:'symbol_id',t:'int',r:1,h:'22',d:'交易对ID'},{n:'direction',t:'int',r:1,h:'1',d:'交易方向 1=买入 -1=卖出'},{n:'type',t:'int',r:1,h:'1',d:'订单类型 1=限价单 2=市价单'},{n:'price',t:'str',h:'50000',d:'委托价格(限价单必填)'},{n:'qty',t:'str',r:1,h:'0.001',d:'委托数量'}],rs:[{n:'trust_id',t:'int',d:'委托订单ID'},{n:'symbol_id',t:'int',d:'交易对ID'},{n:'direction',t:'int',d:'交易方向 1=买 -1=卖'},{n:'price',t:'string',d:'委托价格'},{n:'qty',t:'string',d:'委托数量'},{n:'status',t:'int',d:'订单状态 0=待成交 1=部分成交 2=完全成交 -1=已撤销'}]},
+{m:'POST',p:'/sapi/cancel',n:'Cancel 撤单',auth:1,ps:[{n:'trust_id',t:'int',r:1,h:'12345',d:'要撤销的订单ID'}],rs:[{n:'trust_id',t:'int',d:'已撤销的订单ID'},{n:'status',t:'int',d:'撤销状态 1=成功'}]},
+{m:'GET',p:'/sapi/getOpenOrders',n:'OpenOrders 挂单',auth:1,ps:[{n:'symbol_id',t:'int',h:'22',d:'交易对ID(不传则返回所有)'}],rs:[{n:'list',t:'array',d:'挂单列表'},{n:'list[].trust_id',t:'int',d:'订单ID'},{n:'list[].symbol_id',t:'int',d:'交易对ID'},{n:'list[].direction',t:'int',d:'方向 1=买 -1=卖'},{n:'list[].price',t:'string',d:'委托价格'},{n:'list[].qty',t:'string',d:'委托数量'},{n:'list[].done_qty',t:'string',d:'已成交数量'},{n:'list[].over_qty',t:'string',d:'剩余数量'},{n:'list[].status',t:'int',d:'状态 0=待成交 1=部分成交'},{n:'list[].create_time',t:'string',d:'创建时间'}]},
+{m:'GET',p:'/sapi/getAssets',n:'Assets 资产',auth:1,ps:[],rs:[{n:'assets',t:'array',d:'资产列表'},{n:'assets[].item_id',t:'int',d:'币种ID'},{n:'assets[].item_name',t:'string',d:'币种名称(如BTC/USDT)'},{n:'assets[].available',t:'string',d:'可用余额'},{n:'assets[].frozen',t:'string',d:'冻结余额(挂单占用)'},{n:'assets[].total',t:'string',d:'总余额(可用+冻结)'}]},
+{m:'GET',p:'/sapi/getTradeHistory',n:'History 历史',auth:1,ps:[{n:'symbol_id',t:'int',h:'22',d:'交易对ID'},{n:'page',t:'int',h:'1',d:'页码(从1开始)'},{n:'limit',t:'int',h:'20',d:'每页条数(默认20,最大100)'}],rs:[{n:'list',t:'array',d:'成交记录列表'},{n:'list[].trade_id',t:'int',d:'成交ID'},{n:'list[].trust_id',t:'int',d:'订单ID'},{n:'list[].symbol_id',t:'int',d:'交易对ID'},{n:'list[].direction',t:'int',d:'方向 1=买 -1=卖'},{n:'list[].price',t:'string',d:'成交价格'},{n:'list[].qty',t:'string',d:'成交数量'},{n:'list[].amount',t:'string',d:'成交金额'},{n:'list[].fee',t:'string',d:'手续费'},{n:'list[].fee_item',t:'string',d:'手续费币种'},{n:'list[].time',t:'string',d:'成交时间'},{n:'total',t:'int',d:'总记录数'},{n:'page',t:'int',d:'当前页码'}]},
+{m:'POST',p:'/sapi/batchLimitOrder',n:'BatchOrder 批量下单',auth:1,ps:[{n:'symbol_id',t:'int',r:1,h:'22',d:'交易对ID'},{n:'orders',t:'json',r:1,h:'[{"direction":1,"price":"50000","qty":"0.001"}]',d:'订单数组JSON [{direction,price,qty},...]'}],rs:[{n:'success',t:'array',d:'成功订单列表'},{n:'success[].trust_id',t:'int',d:'订单ID'},{n:'success[].price',t:'string',d:'委托价格'},{n:'success[].qty',t:'string',d:'委托数量'},{n:'failed',t:'array',d:'失败订单列表'},{n:'failed[].index',t:'int',d:'订单在数组中的索引'},{n:'failed[].error',t:'string',d:'失败原因'},{n:'total',t:'int',d:'提交总数'},{n:'success_count',t:'int',d:'成功数量'},{n:'failed_count',t:'int',d:'失败数量'}]},
+{m:'POST',p:'/sapi/batchCancel',n:'BatchCancel 批量撤单',auth:1,ps:[{n:'symbol_id',t:'int',r:1,h:'22',d:'交易对ID'},{n:'trust_ids',t:'str',r:1,h:'123,456,789',d:'订单ID列表(逗号分隔)'}],rs:[{n:'success',t:'array',d:'成功撤销的订单ID列表'},{n:'failed',t:'array',d:'失败列表'},{n:'failed[].trust_id',t:'int',d:'订单ID'},{n:'failed[].error',t:'string',d:'失败原因'},{n:'success_count',t:'int',d:'成功撤销数量'},{n:'failed_count',t:'int',d:'失败数量'}]}
+]};
+
+let cur,lang='shell';
+
+function md5(s){var n=function(e,t){return e+t&4294967295},r=function(e,t){var n,r,i,o,a;return i=2147483648&e,o=2147483648&t,a=(1073741823&e)+(1073741823&t),(n=1073741824&e)&(r=1073741824&t)?2147483648^a^i^o:n|r?1073741824&a?3221225472^a^i^o:1073741824^a^i^o:a^i^o},i=function(e,t,n,i,o,a,u){return e=r(e,r(r(t&n|~t&i,o),u)),r(e<<a|e>>>32-a,t)},o=function(e,t,n,i,o,a,u){return e=r(e,r(r(t&i|n&~i,o),u)),r(e<<a|e>>>32-a,t)},a=function(e,t,n,i,o,a,u){return e=r(e,r(r(t^n^i,o),u)),r(e<<a|e>>>32-a,t)},u=function(e,t,n,i,o,a,u){return e=r(e,r(r(n^(t|~i),o),u)),r(e<<a|e>>>32-a,t)},c=function(e){var t,n="",r="";for(t=0;t<=3;t++)n+=(r="0"+(e>>>8*t&255).toString(16)).substr(r.length-2,2);return n},f=[],l=function(e){for(var t,n=e.length,r=n+8,i=16*((r-r%64)/64+1),o=Array(i-1),a=0,u=0;u<n;)a=u%4*8,o[t=(u-u%4)/4]=o[t]|e.charCodeAt(u)<<a,u++;return a=u%4*8,o[t=(u-u%4)/4]=o[t]|128<<a,o[i-2]=n<<3,o[i-1]=n>>>29,o}(function(e){e=e.replace(/\r\n/g,"\n");for(var t="",n=0;n<e.length;n++){var r=e.charCodeAt(n);r<128?t+=String.fromCharCode(r):r>127&&r<2048?(t+=String.fromCharCode(r>>6|192),t+=String.fromCharCode(63&r|128)):(t+=String.fromCharCode(r>>12|224),t+=String.fromCharCode(r>>6&63|128),t+=String.fromCharCode(63&r|128))}return t}(s)),h=1732584193,d=4023233417,g=2562383102,p=271733878;for(f=0;f<l.length;f+=16)h=i(v=h,m=d,y=g,b=p,l[f+0],7,3614090360),p=i(p,h,d,g,l[f+1],12,3905402710),g=i(g,p,h,d,l[f+2],17,606105819),d=i(d,g,p,h,l[f+3],22,3250441966),h=i(h,d,g,p,l[f+4],7,4118548399),p=i(p,h,d,g,l[f+5],12,1200080426),g=i(g,p,h,d,l[f+6],17,2821735955),d=i(d,g,p,h,l[f+7],22,4249261313),h=i(h,d,g,p,l[f+8],7,1770035416),p=i(p,h,d,g,l[f+9],12,2336552879),g=i(g,p,h,d,l[f+10],17,4294925233),d=i(d,g,p,h,l[f+11],22,2304563134),h=i(h,d,g,p,l[f+12],7,1804603682),p=i(p,h,d,g,l[f+13],12,4254626195),g=i(g,p,h,d,l[f+14],17,2792965006),d=i(d,g,p,h,l[f+15],22,1236535329),h=o(h,d,g,p,l[f+1],5,4129170786),p=o(p,h,d,g,l[f+6],9,3225465664),g=o(g,p,h,d,l[f+11],14,643717713),d=o(d,g,p,h,l[f+0],20,3921069994),h=o(h,d,g,p,l[f+5],5,3593408605),p=o(p,h,d,g,l[f+10],9,38016083),g=o(g,p,h,d,l[f+15],14,3634488961),d=o(d,g,p,h,l[f+4],20,3889429448),h=o(h,d,g,p,l[f+9],5,568446438),p=o(p,h,d,g,l[f+14],9,3275163606),g=o(g,p,h,d,l[f+3],14,4107603335),d=o(d,g,p,h,l[f+8],20,1163531501),h=o(h,d,g,p,l[f+13],5,2850285829),p=o(p,h,d,g,l[f+2],9,4243563512),g=o(g,p,h,d,l[f+7],14,1735328473),d=o(d,g,p,h,l[f+12],20,2368359562),h=a(h,d,g,p,l[f+5],4,4294588738),p=a(p,h,d,g,l[f+8],11,2272392833),g=a(g,p,h,d,l[f+11],16,1839030562),d=a(d,g,p,h,l[f+14],23,4259657740),h=a(h,d,g,p,l[f+1],4,2763975236),p=a(p,h,d,g,l[f+4],11,1272893353),g=a(g,p,h,d,l[f+7],16,4139469664),d=a(d,g,p,h,l[f+10],23,3200236656),h=a(h,d,g,p,l[f+13],4,681279174),p=a(p,h,d,g,l[f+0],11,3936430074),g=a(g,p,h,d,l[f+3],16,3572445317),d=a(d,g,p,h,l[f+6],23,76029189),h=a(h,d,g,p,l[f+9],4,3654602809),p=a(p,h,d,g,l[f+12],11,3873151461),g=a(g,p,h,d,l[f+15],16,530742520),d=a(d,g,p,h,l[f+2],23,3299628645),h=u(h,d,g,p,l[f+0],6,4096336452),p=u(p,h,d,g,l[f+7],10,1126891415),g=u(g,p,h,d,l[f+14],15,2878612391),d=u(d,g,p,h,l[f+5],21,4237533241),h=u(h,d,g,p,l[f+12],6,1700485571),p=u(p,h,d,g,l[f+3],10,2399980690),g=u(g,p,h,d,l[f+10],15,4293915773),d=u(d,g,p,h,l[f+1],21,2240044497),h=u(h,d,g,p,l[f+8],6,1873313359),p=u(p,h,d,g,l[f+15],10,4264355552),g=u(g,p,h,d,l[f+6],15,2734768916),d=u(d,g,p,h,l[f+13],21,1309151649),h=u(h,d,g,p,l[f+4],6,4149444226),p=u(p,h,d,g,l[f+11],10,3174756917),g=u(g,p,h,d,l[f+2],15,718787259),d=u(d,g,p,h,l[f+9],21,3951481745),h=r(h,v),d=r(d,m),g=r(g,y),p=r(p,b);var v,m,y,b;return(c(h)+c(d)+c(g)+c(p)).toLowerCase()}
+
+function init(){
+    const nav=document.getElementById('side-nav');
+    nav.innerHTML=`<div class="side-group"><div class="side-title">PUBLIC 公共</div>${A.pub.map((a,i)=>`<div class="side-item" data-g="pub" data-i="${i}"><span class="m">${a.m}</span>${a.n}<span class="arrow">›</span></div>`).join('')}</div><div class="side-group"><div class="side-title">TRADING 交易</div>${A.sapi.map((a,i)=>`<div class="side-item" data-g="sapi" data-i="${i}"><span class="m ${a.m.toLowerCase()}">${a.m}</span>${a.n}<span class="arrow">›</span></div>`).join('')}</div>`;
+    nav.querySelectorAll('.side-item').forEach(el=>el.onclick=()=>sel(el.dataset.g,+el.dataset.i));
+    document.querySelectorAll('.lang-btn').forEach(el=>el.onclick=()=>{document.querySelectorAll('.lang-btn').forEach(b=>b.classList.remove('on'));el.classList.add('on');lang=el.dataset.l;code();});
+    document.querySelectorAll('.code-tab').forEach(el=>el.onclick=()=>{document.querySelectorAll('.code-tab').forEach(b=>b.classList.remove('on'));el.classList.add('on');lang=el.dataset.l;code();});
+    sel('pub',0);
+}
+
+function sel(g,i){
+    cur=A[g][i];
+    document.querySelectorAll('.side-item').forEach(el=>el.classList.remove('on'));
+    document.querySelector(`[data-g="${g}"][data-i="${i}"]`).classList.add('on');
+    document.getElementById('cred-section').style.display=cur.auth?'block':'none';
+    document.getElementById('param-section').style.display=cur.ps.length?'block':'none';
+    document.getElementById('result').style.display='none';
+    
+    // Doc
+    let h=`<h1>${cur.n}<span class="ask">✨ Ask AI</span></h1><div class="url"><span class="m ${cur.m.toLowerCase()}">${cur.m}</span><code>${B}${cur.p}</code></div>`;
+    if(cur.ps.length){
+        h+=`<h3>Parameters 参数</h3>`;
+        cur.ps.forEach(p=>{h+=`<div class="headers"><div class="headers-row"><span class="headers-name">${p.n}</span><span class="headers-type">${p.t||'string'} ${p.r?'<span style="color:#f44336">required</span>':''}</span></div><div class="headers-desc">${p.d}</div></div>`;});
+    }
+    h+=`<h3>Response 响应</h3><div class="resp"><div class="resp-code"><span>● 200</span><span class="arrow">▾</span></div><div class="resp-body"><div class="resp-body-title">Response Body</div>`;
+    cur.rs.forEach(r=>{h+=`<div class="resp-field"><div class="resp-field-head"><span class="resp-field-name">data.${r.n}</span><span class="resp-field-type">${r.t||'string'}</span></div><div class="resp-field-desc">${r.d}</div></div>`;});
+    h+=`</div></div>`;
+    document.getElementById('doc').innerHTML=h;
+    
+    // Params
+    let ps='';
+    cur.ps.forEach((p,i)=>{ps+=`<div class="param-row"><div class="param-label"><span class="param-name">${p.n}</span><span class="param-type">${p.t||'str'}</span>${p.r?'<span class="param-req">*</span>':''}</div><input class="param-input" id="p${i}" placeholder="${p.h||''}" oninput="code()"><div class="param-hint">${p.d}</div></div>`;});
+    document.getElementById('params').innerHTML=ps;
+    code();
+}
+
+function getP(){const o={};cur.ps.forEach((p,i)=>{const v=document.getElementById('p'+i)?.value;if(v)o[p.n]=v;});return o;}
+
+function code(){
+    if(!cur)return;
+    const ps=getP();
+    const key=document.getElementById('i-key')?.value||'{YOUR_API_KEY}';
+    const qs=Object.keys(ps).length?'?'+new URLSearchParams(ps):'';
+    let lines=[];
+    
+    if(lang==='shell'){
+        if(cur.m==='POST'){
+            lines=['curl --request POST \\','     --url \''+B+cur.p+'\' \\','     --header \'Content-Type: application/x-www-form-urlencoded\' \\'];
+            let data='api_key='+key+'&sign={SIGNATURE}';
+            Object.entries(ps).forEach(([k,v])=>{data+='&'+k+'='+v;});
+            lines.push('     --data \''+data+'\'');
+        }else{
+            lines=['curl --request GET \\','     --url \''+B+cur.p+qs+'\''];
+        }
+    }else if(lang==='node'){
+        if(cur.m==='POST'){
+            lines=['const axios = require(\'axios\');','','const data = {','  api_key: \''+key+'\',','  sign: \'{SIGNATURE}\''];
+            Object.entries(ps).forEach(([k,v])=>{lines.push('  '+k+': \''+v+'\',');});
+            lines.push('};','','const res = await axios.post(\''+B+cur.p+'\', new URLSearchParams(data));','console.log(res.data);');
+        }else{
+            lines=['const axios = require(\'axios\');','','const res = await axios.get(\''+B+cur.p+qs+'\');','console.log(res.data);'];
+        }
+    }else if(lang==='php'){
+        if(cur.m==='POST'){
+            lines=['<?php','$data = [','    \'api_key\' => \''+key+'\',','    \'sign\' => \'{SIGNATURE}\','];
+            Object.entries(ps).forEach(([k,v])=>{lines.push('    \''+k+'\' => \''+v+'\',');});
+            lines.push('];','','$ch = curl_init(\''+B+cur.p+'\');','curl_setopt($ch, CURLOPT_POST, true);','curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));','curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);','$res = curl_exec($ch);','print_r(json_decode($res, true));');
+        }else{
+            lines=['<?php','$res = file_get_contents(\''+B+cur.p+qs+'\');','print_r(json_decode($res, true));'];
+        }
+    }else if(lang==='py'){
+        if(cur.m==='POST'){
+            lines=['import requests','','data = {','    \'api_key\': \''+key+'\',','    \'sign\': \'{SIGNATURE}\','];
+            Object.entries(ps).forEach(([k,v])=>{lines.push('    \''+k+'\': \''+v+'\',');});
+            lines.push('}','','r = requests.post(\''+B+cur.p+'\', data=data)','print(r.json())');
+        }else{
+            lines=['import requests','','r = requests.get(\''+B+cur.p+qs+'\')','print(r.json())'];
+        }
+    }else if(lang==='go'){
+        lines=['package main','','import (','    "fmt"','    "io"','    "net/http"'];
+        if(cur.m==='POST')lines.push('    "strings"');
+        lines.push(')','','func main() {');
+        if(cur.m==='POST'){
+            let data='api_key='+key+'&sign={SIGNATURE}';
+            Object.entries(ps).forEach(([k,v])=>{data+='&'+k+'='+v;});
+            lines.push('    data := "'+data+'"','    resp, _ := http.Post("'+B+cur.p+'",','        "application/x-www-form-urlencoded",','        strings.NewReader(data))');
+        }else{
+            lines.push('    resp, _ := http.Get("'+B+cur.p+qs+'")');
+        }
+        lines.push('    body, _ := io.ReadAll(resp.Body)','    fmt.Println(string(body))','}');
+    }
+    
+    document.getElementById('code-nums').innerHTML=lines.map((_,i)=>i+1).join('<br>');
+    document.getElementById('code-text').textContent=lines.join('\n');
+}
+
+function copyCode(){
+    const text=document.getElementById('code-text').textContent;
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(()=>showCopyTip('code-copy','✓ Copied!')).catch(()=>fallbackCopy(text,'code-copy'));
+    }else{fallbackCopy(text,'code-copy');}
+}
+function copyResult(){
+    const text=document.getElementById('result-body').textContent;
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(()=>showCopyTip('result-copy','✓ Copied!')).catch(()=>fallbackCopy(text,'result-copy'));
+    }else{fallbackCopy(text,'result-copy');}
+}
+function fallbackCopy(text,btnId){
+    const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;left:-9999px';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');showCopyTip(btnId,'✓ Copied!');}catch(e){showCopyTip(btnId,'Failed');}
+    document.body.removeChild(ta);
+}
+function showCopyTip(btnId,msg){
+    const btn=document.querySelector('.code-copy');if(!btn)return;
+    const orig=btn.textContent;btn.textContent=msg;btn.style.color='#4caf50';
+    setTimeout(()=>{btn.textContent='📋';btn.style.color='';},1500);
+}
+
+async function send(){
+    if(!cur)return;
+    const ps=getP();
+    if(cur.auth){
+        const k=document.getElementById('i-key').value;
+        if(!k){alert('请输入 API Key');return;}
+        ps.api_key=k;
+        ps.sign=md5(Object.keys(ps).sort().map(k=>k+'='+ps[k]).join('&')+'SECRET');
+    }
+    document.getElementById('result').style.display='block';
+    document.getElementById('result-body').textContent='Loading...';
+    const t0=Date.now();
+    try{
+        let url=B+cur.p;
+        const opt={method:cur.m};
+        if(cur.m==='GET'&&Object.keys(ps).length)url+='?'+new URLSearchParams(ps);
+        else if(cur.m==='POST'){opt.headers={'Content-Type':'application/x-www-form-urlencoded'};opt.body=new URLSearchParams(ps);}
+        const res=await fetch(url,opt);
+        const d=await res.json();
+        const ok=d.status===200;
+        document.getElementById('result').className='result '+(ok?'ok':'err');
+        document.getElementById('result-status').textContent=(ok?'● ':'● ')+d.status+' - Result '+(Date.now()-t0)+'ms';
+        document.getElementById('result-body').textContent=JSON.stringify(d,null,2);
+    }catch(e){
+        document.getElementById('result').className='result err';
+        document.getElementById('result-status').textContent='● Error';
+        document.getElementById('result-body').textContent=e.message;
+    }
+}
+
+function showSign(){
+    document.querySelectorAll('.side-item').forEach(el=>el.classList.remove('on'));
+    document.getElementById('cred-section').style.display='none';
+    document.getElementById('param-section').style.display='none';
+    document.getElementById('result').style.display='none';
+    cur=null;
+    
+    document.getElementById('doc').innerHTML=`
+<h1>Signature 签名算法</h1>
+<div class="desc">Private API endpoints require signature authentication.<br>私有接口需要签名认证。</div>
+
+<h3>Algorithm 算法步骤</h3>
+<div class="headers">
+<div class="headers-desc"><strong>1.</strong> Sort all parameters by key alphabetically<br>将所有参数按键名字母排序</div>
+</div>
+<div class="headers">
+<div class="headers-desc"><strong>2.</strong> Concatenate as <code>key=value&key2=value2</code><br>拼接为 key=value&key2=value2 格式</div>
+</div>
+<div class="headers">
+<div class="headers-desc"><strong>3.</strong> Append your <code>api_secret</code> at the end<br>在末尾追加 api_secret</div>
+</div>
+<div class="headers">
+<div class="headers-desc"><strong>4.</strong> Calculate <strong>MD5</strong> hash (lowercase 32-bit)<br>计算 MD5 哈希值（32位小写）</div>
+</div>
+
+<h3>Example 示例</h3>
+<div class="resp"><div class="resp-body">
+<pre style="background:#1e1e1e;color:#d4d4d4;padding:12px;border-radius:4px;font-size:11px;overflow-x:auto">
+// Parameters 参数
+api_key = "your_api_key"
+symbol_id = 22
+direction = 1
+qty = "0.001"
+api_secret = "your_secret"
+
+// Step 1-2: Sort and concatenate 排序拼接
+str = "api_key=your_api_key&direction=1&qty=0.001&symbol_id=22"
+
+// Step 3: Append secret 追加密钥
+str = str + "your_secret"
+
+// Step 4: MD5 hash
+sign = md5(str)  // e.g. "a1b2c3d4e5f6..."
+</pre>
+</div></div>
+
+<h3>Code Examples 代码示例</h3>
+<div class="resp"><div class="resp-body">
+<pre style="background:#1e1e1e;color:#d4d4d4;padding:12px;border-radius:4px;font-size:11px;overflow-x:auto">
+<span style="color:#6a9955">// PHP</span>
+$params = ['api_key'=>$key, 'symbol_id'=>22, 'direction'=>1, 'qty'=>'0.001'];
+ksort($params);
+$str = http_build_query($params) . $secret;
+$sign = md5($str);
+
+<span style="color:#6a9955">// Python</span>
+import hashlib
+params = {'api_key': key, 'symbol_id': 22, 'direction': 1, 'qty': '0.001'}
+s = '&'.join(f'{k}={v}' for k,v in sorted(params.items())) + secret
+sign = hashlib.md5(s.encode()).hexdigest()
+
+<span style="color:#6a9955">// Node.js</span>
+const crypto = require('crypto');
+const params = {api_key: key, symbol_id: 22, direction: 1, qty: '0.001'};
+const s = Object.keys(params).sort().map(k => k+'='+params[k]).join('&') + secret;
+const sign = crypto.createHash('md5').update(s).digest('hex');
+
+<span style="color:#6a9955">// Go</span>
+import "crypto/md5"
+str := "api_key=...&direction=1&qty=0.001&symbol_id=22" + secret
+sign := fmt.Sprintf("%x", md5.Sum([]byte(str)))
+</pre>
+</div></div>
+`;
+    document.getElementById('code-text').textContent='# Select an API endpoint to see code';
+    document.getElementById('code-nums').textContent='1';
+}
+
+init();
+</script>
+</body>
+</html>
