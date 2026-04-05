@@ -32,7 +32,7 @@ monitor/
 
 ### 环境要求
 - PHP 8.3+
-- Apache（启用 mod_rewrite）
+- Apache 或 Nginx
 - 服务器需能访问 Binance API
 
 ### 启动步骤
@@ -64,6 +64,42 @@ chown www-data:www-data agent_status.json token_usage.json
     AllowOverride All
     Require all granted
 </Directory>
+```
+
+### Nginx 配置
+```nginx
+server {
+    listen 80;
+    server_name your-server.com;
+    root /var/www/html;
+    index index.php index.html;
+
+    location /monitor {
+        try_files $uri $uri/ /monitor/index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:/var/run/php/php8.3-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        include fastcgi_params;
+    }
+
+    # 禁止访问敏感文件
+    location ~ /monitor/(acl\.json|token_usage\.json|agent_status\.json)$ {
+        deny all;
+        return 404;
+    }
+
+    location ~ /\.ht {
+        deny all;
+    }
+}
+```
+
+重载配置：
+```bash
+nginx -t && systemctl reload nginx
 ```
 
 ## 功能说明
