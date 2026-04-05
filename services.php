@@ -4,9 +4,6 @@ require_once __DIR__ . '/acl_check.php';
 session_start();
 
 $aclPerm = checkIpPermission();
-if (!$aclPerm['allowed'] || $aclPerm['role'] === 'guest') {
-    header('Location: /monitor/welcome.html'); exit;
-}
 
 // ===================== 拉接口 =====================
 define('SVC_API', 'https://app.nn88zl.com/spot/read/debug/showCmdList');

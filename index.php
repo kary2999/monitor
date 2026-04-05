@@ -35,12 +35,6 @@ function getClientIp(): string {
 
 $clientIp = getClientIp();
 
-// 未授权或访客 -> 重定向到引导页
-if (!$aclPerm['allowed'] || $aclPerm['role'] === 'guest') {
-    header('Location: /monitor/welcome.html');
-    exit;
-}
-
 // ===================== CONFIG =====================
 define('APP_ID',          'AwyOTFRlsfQ5mRkqwCNaEd5T');
 define('BASE_URL',        'https://app.nn88zl.com/spot/read');

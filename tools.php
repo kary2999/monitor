@@ -5,10 +5,6 @@ session_start();
 
 $aclPerm = checkIpPermission();
 
-// 未授权或访客 -> 重定向到引导页
-if (!$aclPerm['allowed'] || $aclPerm['role'] === 'guest') {
-    header('Location: /monitor/welcome.html'); exit;
-}
 
 $tools = [
   'debug'     => ['现货查问题', '🔍', 'tools/debug.php'],

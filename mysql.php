@@ -9,14 +9,6 @@ require_once __DIR__ . '/acl_check.php';
 session_start();
 
 $aclPerm = checkIpPermission();
-if (!$aclPerm['allowed'] || $aclPerm['role'] === 'guest') {
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-        header('Content-Type: application/json');
-        echo json_encode(['ok' => false, 'error' => '未授权']);
-        exit;
-    }
-    header('Location: /monitor/welcome.html'); exit;
-}
 
 // ===================== API =====================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {

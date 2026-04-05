@@ -4,9 +4,6 @@ require_once __DIR__ . '/acl_check.php';
 session_start();
 
 $aclPerm = checkIpPermission();
-if (!$aclPerm['allowed'] || $aclPerm['role'] === 'guest') {
-    header('Location: /monitor/welcome.html'); exit;
-}
 
 // ── AJAX ─────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
