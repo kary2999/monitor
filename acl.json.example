@@ -1,4 +1,11 @@
 {
-    "allowed_ips": ["127.0.0.1"],
-    "allowed_users": []
+    "root_ips": ["34.84.101.82"],
+    "permissions": {
+        "127.0.0.1": {
+            "role": "root",
+            "name": "admin",
+            "tools": ["*"]
+        }
+    },
+    "roles": {}
 }

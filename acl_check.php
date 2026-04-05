@@ -10,7 +10,19 @@ function loadAclConfig(): array {
     global $ACL_FILE;
     if (!file_exists($ACL_FILE)) return ['root_ips' => [], 'permissions' => [], 'roles' => []];
     $data = json_decode(file_get_contents($ACL_FILE), true);
-    return $data ?: ['root_ips' => [], 'permissions' => [], 'roles' => []];
+    if (!$data) return ['root_ips' => [], 'permissions' => [], 'roles' => []];
+
+    // 兼容旧格式 allowed_ips：自动升级为 permissions
+    if (isset($data['allowed_ips']) && !isset($data['permissions'])) {
+        $perms = [];
+        foreach ($data['allowed_ips'] as $ip) {
+            $perms[$ip] = ['role' => 'root', 'name' => $ip, 'tools' => ['*']];
+        }
+        $data['root_ips'] = $data['allowed_ips'];
+        $data['permissions'] = $perms;
+    }
+
+    return $data;
 }
 
 function getClientIpForAcl(): string {
