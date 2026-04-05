@@ -8,7 +8,14 @@ $aclPerm = checkIpPermission();
 
 // 数据库连接
 function getMMPdo(): PDO {
-    $acl = json_decode(file_get_contents(__DIR__ . '/acl.json'), true);
+    $file = __DIR__ . '/acl.json';
+    if (!file_exists($file)) {
+        throw new RuntimeException('acl.json 不存在，请在 ' . $file . ' 创建配置文件');
+    }
+    $acl = json_decode(file_get_contents($file), true);
+    if (empty($acl['mysql_config']) || count($acl['mysql_config']) < 5) {
+        throw new RuntimeException('acl.json 缺少 mysql_config 配置，格式: ["user","pass","host","port","dbname"]');
+    }
     $c = $acl['mysql_config'];
     return new PDO(
         "mysql:host={$c[2]};port={$c[3]};dbname={$c[4]};charset=utf8mb4",
