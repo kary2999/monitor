@@ -180,6 +180,7 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
     <a href="/monitor/skills.php" class="active">🔌 Skills</a>
     <a href="/monitor/mysql.php">🗄️ MySQL</a>
     <a href="/golang/">🐹 Go学习</a>
+    <a href="mm.php">⚙️ 现货深度铺单配置</a>
   </div>
 </div>
 
