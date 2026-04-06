@@ -293,6 +293,10 @@ html,body{
 .form-row label{display:block;font-size:11px;color:var(--text3);font-weight:600;margin-bottom:3px}
 .form-row input,.form-row select,.form-row textarea{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:var(--text);font-size:13px;outline:none;font-family:inherit}
 .form-row textarea{min-height:72px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px}
+.form-row-range .range-pair{display:flex;align-items:center;gap:8px;width:100%}
+.form-row-range .range-pair input{flex:1;min-width:0;font-variant-numeric:tabular-nums}
+.form-row-range .range-sep{color:var(--text3);font-weight:800;flex-shrink:0;font-size:14px}
+.form-range-foot{font-size:11px;color:var(--blue);margin:8px 0 0;font-weight:600;line-height:1.45}
 .form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;padding-top:12px;border-top:1px solid var(--border2)}
 .card-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
 .btn-sm{padding:5px 12px;font-size:11px;border-radius:6px}
@@ -308,6 +312,16 @@ html,body{
 .ep-table th{color:var(--text3);font-size:10px;text-transform:uppercase}
 .ep-mid{font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums}
 .pct-hint{font-size:11px;color:var(--text3);margin-top:6px;line-height:1.5}
+.ep-compact{padding:10px 14px 12px;font-size:12px}
+.ep-line1{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:8px}
+.ep-line1 code{font-size:11px;background:var(--bg3);padding:2px 6px;border-radius:4px}
+.ep-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ep-chip{display:inline-flex;align-items:center;gap:4px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:4px 8px;font-size:11px;font-weight:600}
+.ep-chip .ep-a{color:var(--red);font-variant-numeric:tabular-nums}
+.ep-chip .ep-b{color:var(--green);font-variant-numeric:tabular-nums}
+.trust-ticks-cell{vertical-align:top}
+.trust-ticks-cell .ticks-n{display:block;font-size:10px;color:var(--purple);font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+.price-real-note{font-size:10px;color:var(--text3);margin-top:4px;font-weight:500}
 
 .depth-compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 16px 16px}
 @media(max-width:900px){.depth-compare{grid-template-columns:1fr}}
@@ -587,10 +601,181 @@ function fmtDisplay(k, v) {
 function tickSize(prec) {
   var p = parseInt(prec, 10);
   if (isNaN(p) || p < 0) p = 2;
+  p = Math.min(p, 18);
   return Math.pow(10, -p);
 }
 
-/** 解析 a-b 区间，始终返回小→大 */
+function tickDecimalStr(prec) {
+  var p = parseInt(prec, 10);
+  if (isNaN(p) || p < 0) p = 2;
+  p = Math.min(p, 18);
+  if (p === 0) return '1';
+  return '0.' + new Array(p).join('0') + '1';
+}
+
+var DEC_SCALE = 18;
+
+function decBigIntReady() {
+  return typeof BigInt !== 'undefined';
+}
+
+function sanitizeUnsignedDecStr(s) {
+  s = String(s == null ? '' : s).trim();
+  if (!s) return null;
+  if (!/^\d+\.?\d*$|^\d*\.\d+$/.test(s)) return null;
+  return s;
+}
+
+function decStrToBI(s) {
+  s = sanitizeUnsignedDecStr(s);
+  if (s == null) return null;
+  var p = s.split('.');
+  var i = (p[0] || '0').replace(/^0+(?=\d)/, '') || '0';
+  var fracRaw = ((p[1] || '').replace(/[^0-9]/g, '')).slice(0, DEC_SCALE);
+  var frac = (fracRaw + '000000000000000000').slice(0, DEC_SCALE);
+  try {
+    return BigInt(i) * (BigInt(10) ** BigInt(DEC_SCALE)) + BigInt(frac || '0');
+  } catch (e) { return null; }
+}
+
+function biToDecStr(bi) {
+  if (bi == null) return '';
+  var neg = bi < 0n;
+  if (neg) bi = -bi;
+  var s = bi.toString().padStart(DEC_SCALE + 1, '0');
+  var intp = s.slice(0, -DEC_SCALE).replace(/^0+(?=\d)/, '') || '0';
+  var frac = s.slice(-DEC_SCALE).replace(/0+$/, '');
+  return (neg ? '-' : '') + (frac ? intp + '.' + frac : intp);
+}
+
+function midTimesPercentOver100(midStr, pctStr) {
+  if (!decBigIntReady()) return null;
+  var M = decStrToBI(midStr), P = decStrToBI(pctStr);
+  if (M == null || P == null) return null;
+  var denom = (BigInt(10) ** BigInt(DEC_SCALE)) * 100n;
+  return biToDecStr((M * P) / denom);
+}
+
+function decStrAvg2(askStr, bidStr) {
+  if (!decBigIntReady()) return null;
+  var A = decStrToBI(askStr), B = decStrToBI(bidStr);
+  if (A == null || B == null) return null;
+  return biToDecStr((A + B) / 2n);
+}
+
+function countGridStepsDec(loStr, hiStr, pricePrec) {
+  if (!decBigIntReady()) return null;
+  var p = parseInt(pricePrec, 10);
+  if (isNaN(p) || p < 0) p = 8;
+  p = Math.min(p, DEC_SCALE);
+  var loBI = decStrToBI(loStr), hiBI = decStrToBI(hiStr);
+  if (loBI == null || hiBI == null) return null;
+  if (hiBI < loBI) return null;
+  var tickBI = BigInt(10) ** BigInt(DEC_SCALE - p);
+  if (tickBI <= 0n) return null;
+  var i0 = (loBI + tickBI - 1n) / tickBI;
+  var i1 = hiBI / tickBI;
+  if (i1 < i0) return null;
+  var n = i1 - i0 + 1n;
+  if (n > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(n);
+}
+
+function trimDecStrFixed(s, maxFrac) {
+  maxFrac = Math.min(18, Math.max(0, parseInt(maxFrac, 10) || 8));
+  s = String(s || '').trim();
+  if (!s) return '';
+  var parts = s.split('.');
+  var ip = (parts[0] || '0').replace(/^0+(?=\d)/, '') || '0';
+  var fr = ((parts[1] || '').replace(/[^0-9]/g, '')).slice(0, maxFrac).replace(/0+$/, '');
+  return fr ? ip + '.' + fr : ip;
+}
+
+function roundDecPairToField(field, loStr, hiStr, pricePrecision) {
+  var p = parseInt(pricePrecision, 10);
+  if (isNaN(p) || p < 0) p = 8;
+  p = Math.min(18, p);
+  var useP = (field === 'price_float') ? p : Math.min(18, 8);
+  return trimDecStrFixed(loStr, useP) + '-' + trimDecStrFixed(hiStr, useP);
+}
+
+function usePercentPriceFloat(loNum, hiNum, midNum) {
+  if (!(midNum > 0)) return false;
+  var mx = Math.max(loNum, hiNum);
+  if (!(mx > 0)) return false;
+  return mx < midNum * 0.22 && mx < midNum;
+}
+
+function splitRangePartsLoHi(s) {
+  s = String(s == null ? '' : s).trim();
+  if (!s) return { lo: '', hi: '' };
+  var i = s.indexOf('-');
+  if (i < 0) return { lo: s, hi: '' };
+  return { lo: s.slice(0, i).trim(), hi: s.slice(i + 1).trim() };
+}
+
+function cmpDecimalStrings(a, b) {
+  a = String(a).trim();
+  b = String(b).trim();
+  if (a === b) return 0;
+  var da = a.split('.'), db = b.split('.');
+  var ia = (da[0] || '0').replace(/^0+/, '');
+  if (ia === '') ia = '0';
+  var ib = (db[0] || '0').replace(/^0+/, '');
+  if (ib === '') ib = '0';
+  if (ia.length !== ib.length) return ia.length < ib.length ? -1 : 1;
+  if (ia !== ib) return ia < ib ? -1 : 1;
+  var fa = da[1] || '', fb = db[1] || '';
+  var n = Math.max(fa.length, fb.length);
+  fa = fa.padEnd(n, '0');
+  fb = fb.padEnd(n, '0');
+  if (fa < fb) return -1;
+  if (fa > fb) return 1;
+  return 0;
+}
+
+function realAbsoluteSpreadFromPriceFloat(priceFloatRaw, benchMidStr) {
+  var raw = String(priceFloatRaw == null ? '' : priceFloatRaw).replace(/\s/g, '');
+  var ps = splitRangePartsLoHi(raw);
+  if (!ps.lo || !ps.hi) return null;
+  var loN = parseFloat(ps.lo), hiN = parseFloat(ps.hi);
+  var midN = parseFloat(benchMidStr);
+  if (!isFinite(loN) || !isFinite(hiN)) return null;
+  if (benchMidStr && sanitizeUnsignedDecStr(benchMidStr) && isFinite(midN) && midN > 0 && usePercentPriceFloat(loN, hiN, midN)) {
+    var a = decBigIntReady() ? midTimesPercentOver100(benchMidStr, ps.lo) : null;
+    var b = decBigIntReady() ? midTimesPercentOver100(benchMidStr, ps.hi) : null;
+    if (a == null || b == null) {
+      a = String((midN * loN) / 100);
+      b = String((midN * hiN) / 100);
+    }
+    var loAbs = cmpDecimalStrings(a, b) <= 0 ? a : b;
+    var hiAbs = cmpDecimalStrings(a, b) > 0 ? a : b;
+    return { loAbs: loAbs, hiAbs: hiAbs, mode: 'pct' };
+  }
+  var loAbs = cmpDecimalStrings(ps.lo, ps.hi) <= 0 ? ps.lo : ps.hi;
+  var hiAbs = cmpDecimalStrings(ps.lo, ps.hi) > 0 ? ps.lo : ps.hi;
+  return { loAbs: loAbs, hiAbs: hiAbs, mode: 'abs' };
+}
+
+function countPriceGridStepsForBox(rangeStr, pricePrecision, benchMidStr) {
+  var sp = realAbsoluteSpreadFromPriceFloat(rangeStr, benchMidStr || '');
+  if (sp && sp.loAbs && sp.hiAbs) {
+    var n = countGridStepsDec(sp.loAbs, sp.hiAbs, pricePrecision);
+    if (n != null) return n;
+  }
+  var r = parseTwoPartRange(rangeStr);
+  if (!r) return null;
+  var p = parseInt(pricePrecision, 10);
+  if (isNaN(p) || p < 0) p = 3;
+  p = Math.min(p, 18);
+  var tick = Math.pow(10, -p);
+  if (!(tick > 0)) return null;
+  var i0 = Math.ceil(r.lo / tick - 1e-12);
+  var i1 = Math.floor(r.hi / tick + 1e-12);
+  if (i1 < i0) return null;
+  return i1 - i0 + 1;
+}
+
 function parseTwoPartRange(str) {
   var t = String(str == null ? '' : str).replace(/\s/g, '');
   var m = t.match(/([\d.]+)\s*-\s*([\d.]+)/);
@@ -601,51 +786,102 @@ function parseTwoPartRange(str) {
 }
 
 function formatPriceNum(n, prec) {
-  var p = parseInt(prec, 10);
-  if (isNaN(p) || p < 0) p = 8;
+  if (typeof n === 'string' && n !== '') return trimDecStrFixed(n, prec);
+  var p = Math.min(18, Math.max(0, parseInt(prec, 10) || 8));
+  if (typeof n !== 'number' || !isFinite(n)) return String(n);
   var s = n.toFixed(p);
   if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
   return s;
 }
 
-/** 展示用：小值在前，按价格精度去尾零 */
 function formatRangeDisplay(str, prec) {
-  var r = parseTwoPartRange(str);
-  if (!r) return String(str == null ? '' : str);
-  return formatPriceNum(r.lo, prec) + ' – ' + formatPriceNum(r.hi, prec);
+  var ps = splitRangePartsLoHi(String(str == null ? '' : str).replace(/\s/g, ''));
+  if (!ps.lo || !ps.hi) return String(str == null ? '' : str);
+  var a = ps.lo, b = ps.hi;
+  if (cmpDecimalStrings(a, b) > 0) { var t = a; a = b; b = t; }
+  return trimDecStrFixed(a, prec) + ' – ' + trimDecStrFixed(b, prec);
 }
+
+function normalizeRangeFieldValue(field, val, pricePrecision) {
+  var raw = String(val == null ? '' : val).replace(/\s/g, '');
+  var ps = splitRangePartsLoHi(raw);
+  if (!ps.lo || !ps.hi) return String(val == null ? '' : val).trim();
+  var lo = ps.lo, hi = ps.hi;
+  if (cmpDecimalStrings(lo, hi) > 0) { var t2 = lo; lo = hi; hi = t2; }
+  return roundDecPairToField(field, lo, hi, pricePrecision);
+}
+
+/** Box 弹窗：需左右拆分的区间字段（direction / dom / status 不拆） */
+var BOX_RANGE_SPLIT_FIELDS = { price_float: 1, number_float: 1, change_number_float: 1, change_survival_time: 1 };
 
 /**
- * 价格档位数：在 price_precision 对应的最小步长网格上，[lo,hi] 内（含端点）可取价的个数。
- * 例：步长 0.001，1.000–1.015 → 下标 1000..1015 → 16 个。
+ * 合并左右端：高精度比较后保证左≤右，再 normalize 写入库。
+ * 左大于右时自动对调；相等允许（如 100-100）。
  */
-function countPriceGridSteps(rangeStr, precision) {
-  var r = parseTwoPartRange(rangeStr);
-  if (!r) return null;
-  var p = parseInt(precision, 10);
-  if (isNaN(p) || p < 0) p = 3;
-  var tick = Math.pow(10, -p);
-  if (!(tick > 0)) return null;
-  var lo = r.lo, hi = r.hi;
-  var i0 = Math.ceil(lo / tick - 1e-12);
-  var i1 = Math.floor(hi / tick + 1e-12);
-  if (i1 < i0) return null;
-  return i1 - i0 + 1;
+function mergeBoxRangeField(loStr, hiStr, field, pricePrecision) {
+  var lo = String(loStr).trim(), hi = String(hiStr).trim();
+  if (lo === '' && hi === '') return '';
+  if (lo === '' || hi === '') {
+    toast('请填写区间左右两端');
+    return null;
+  }
+  if (!/^[\d.]+$/.test(lo) || !/^[\d.]+$/.test(hi)) {
+    toast('区间两端须为非负数字（可含小数点）');
+    return null;
+  }
+  if (cmpDecimalStrings(lo, hi) > 0) {
+    var t = lo;
+    lo = hi;
+    hi = t;
+  }
+  return normalizeRangeFieldValue(field, lo + '-' + hi, pricePrecision);
 }
 
-/** 保存前：区间字段统一为小-大；price_float 按策略价格精度格式化 */
-function normalizeRangeFieldValue(field, val, pricePrecision) {
-  var r = parseTwoPartRange(val);
-  if (!r) return String(val == null ? '' : val).trim();
+function setupBoxFormPriceRealRow(pricePrecision, benchMidStr) {
+  var row = document.querySelector('#boxFormGrid .form-row-range[data-range-field="price_float"]');
+  var realEl = document.getElementById('boxFormPriceReal');
+  if (!row || !realEl) return;
   var p = parseInt(pricePrecision, 10);
   if (isNaN(p) || p < 0) p = 8;
-  var useP = (field === 'price_float') ? p : 8;
-  return formatPriceNum(r.lo, useP) + '-' + formatPriceNum(r.hi, useP);
+  p = Math.min(18, p);
+  function upd() {
+    var loInp = row.querySelector('input[data-range-part="lo"]');
+    var hiInp = row.querySelector('input[data-range-part="hi"]');
+    var lo = loInp ? loInp.value.trim() : '';
+    var hi = hiInp ? hiInp.value.trim() : '';
+    if (!lo || !hi || !/^[\d.]+$/.test(lo) || !/^[\d.]+$/.test(hi)) {
+      realEl.textContent = benchMidStr
+        ? '填写完整后显示真实波动价（按对标 Mid×配置%÷100 换算）'
+        : '填写完整价格区间后显示（绝对价模式）';
+      return;
+    }
+    var tmp = lo + '-' + hi;
+    var sp = realAbsoluteSpreadFromPriceFloat(tmp, benchMidStr || '');
+    if (!sp) {
+      realEl.textContent = '';
+      return;
+    }
+    var showLo = trimDecStrFixed(sp.loAbs, p);
+    var showHi = trimDecStrFixed(sp.hiAbs, p);
+    realEl.textContent = '真实价格波动 ≈ '+showLo+' – '+showHi+(sp.mode === 'pct' ? '（Mid×配置÷100）' : '（配置为绝对价）');
+  }
+  row.querySelectorAll('input[data-range-part]').forEach(function(inp) {
+    inp.addEventListener('input', upd);
+    inp.addEventListener('change', upd);
+  });
+  upd();
 }
 
 function pctBandFromPrices(lo, hi, mid) {
   if (!(mid > 0) || !(lo > 0) || !(hi > 0)) return '';
   return ((lo / mid * 100).toFixed(2)) + '% – ' + ((hi / mid * 100).toFixed(2)) + '%';
+}
+
+/** 真实绝对价相对对标 Mid 的百分比带 */
+function pctBandFromAbsSpread(absLoStr, absHiStr, midStr) {
+  var l = parseFloat(absLoStr), h = parseFloat(absHiStr), m = parseFloat(midStr);
+  if (!(m > 0) || !isFinite(l) || !isFinite(h)) return '';
+  return ((l / m * 100).toFixed(2)) + '% – ' + ((h / m * 100).toFixed(2)) + '%';
 }
 
 function parseKnockPretty(raw) {
@@ -671,17 +907,28 @@ function getEpEntry(symbolId) {
   return epListCache[symbolId] || null;
 }
 
-function pickBenchMid(entry, preferEx) {
-  if (!entry || !entry.price) return null;
+function pickBenchMidStr(entry, preferEx) {
+  if (!entry || !entry.price) return '';
   var prices = entry.price;
   var ex = preferEx && prices[preferEx] ? preferEx : Object.keys(prices)[0];
-  if (!ex) return null;
+  if (!ex) return '';
   var p = prices[ex];
-  var ask = parseFloat(p.ask || 0), bid = parseFloat(p.bid || 0);
-  if (ask > 0 && bid > 0) return (ask + bid) / 2;
-  if (ask > 0) return ask;
-  if (bid > 0) return bid;
-  return null;
+  var ask = p && p.ask != null ? String(p.ask).trim() : '';
+  var bid = p && p.bid != null ? String(p.bid).trim() : '';
+  if (/^\d/.test(ask) && /^\d/.test(bid)) {
+    var v = decStrAvg2(ask, bid);
+    if (v) return trimDecStrFixed(v, 18);
+  }
+  if (/^\d/.test(ask)) return trimDecStrFixed(ask, 18);
+  if (/^\d/.test(bid)) return trimDecStrFixed(bid, 18);
+  return '';
+}
+
+function pickBenchMid(entry, preferEx) {
+  var s = pickBenchMidStr(entry, preferEx);
+  if (!s) return null;
+  var n = parseFloat(s);
+  return isFinite(n) && n > 0 ? n : null;
 }
 
 function calcBnDepth1Pct(bids, asks, mid) {
@@ -761,9 +1008,10 @@ function renderDetail() {
   var boxes = D.boxes[item.pid] || [];
   var sellBoxes = boxes.filter(function(b){return b.direction==-1||b.direction=='-1';});
   var buyBoxes  = boxes.filter(function(b){return b.direction==1||b.direction=='1';});
-  var tick = tickSize(item.price_precision);
+  var tickStr = tickDecimalStr(item.price_precision);
   var ep = getEpEntry(item.symbol_id);
-  var benchMid = ep ? pickBenchMid(ep, item.benchmark_exchange) : null;
+  var benchMidStr = ep ? pickBenchMidStr(ep, item.benchmark_exchange) : '';
+  var benchMid = benchMidStr ? parseFloat(benchMidStr) : null;
 
   var html = '';
 
@@ -779,24 +1027,21 @@ function renderDetail() {
   html += '<div class="market-card" id="epCard">';
   html += '<div class="market-head"><h4>🏦 对标价格 · exchangePriceList</h4>';
   html += '<button class="btn btn-ghost" style="font-size:11px;padding:4px 10px" onclick="refreshEpBlock()">🔄 刷新对标</button></div>';
-  html += '<div id="epBlockInner" style="padding:0 12px 12px">';
+  html += '<div id="epBlockInner">';
   if (ep && ep.price) {
-    var rows = '';
+    var chips = '';
     Object.keys(ep.price).forEach(function(ex) {
       var p = ep.price[ex];
-      rows += '<tr><td>'+esc(ex)+'</td><td style="color:var(--red)">'+esc(String(p.ask||'-'))+'</td><td style="color:var(--green)">'+esc(String(p.bid||'-'))+'</td><td>'+esc(String(p['时差']||p.time_out||'-'))+'</td></tr>';
+      chips += '<span class="ep-chip">'+esc(ex)+' <span class="ep-a">'+esc(String(p.ask||'—'))+'</span>/<span class="ep-b">'+esc(String(p.bid||'—'))+'</span></span>';
     });
-    html += '<div style="margin-bottom:8px;font-size:12px">交易对 <b>'+esc(ep.symbol||sym)+'</b>';
-    if (benchMid) html += ' · 对标中间价 <span class="ep-mid">'+benchMid.toFixed(8).replace(/\.?0+$/,'')+'</span>';
-    html += '</div>';
-    html += '<table class="ep-table"><thead><tr><th>交易所</th><th>卖一</th><th>买一</th><th>时差</th></tr></thead><tbody>'+rows+'</tbody></table>';
-    html += '<div class="pct-hint">价格精度 <b>'+item.price_precision+'</b> → 最小步长 <b>'+tick+'</b>。';
-    if (benchMid) {
-      html += ' 以中间价为 100%，区间百分比可对照下方 Box：例如 99%–100% 对应价格约 <b>'+(benchMid*0.99).toFixed(6)+'</b> – <b>'+benchMid.toFixed(6)+'</b>。';
-    }
+    html += '<div class="ep-compact">';
+    html += '<div class="ep-line1"><b>'+esc(ep.symbol||sym)+'</b>';
+    if (benchMidStr) html += ' · Mid <span class="ep-mid">'+esc(trimDecStrFixed(benchMidStr, item.price_precision))+'</span>';
+    html += ' · 步长 <code>'+esc(tickStr)+'</code> · price_precision <b>'+esc(String(item.price_precision))+'</b></div>';
+    html += '<div class="ep-chips">'+chips+'</div>';
     html += '</div>';
   } else {
-    html += '<div class="pct-hint" style="padding:8px">暂无该 symbol_id 的对标价，请点击「刷新对标」拉取 exchangePriceList。</div>';
+    html += '<div class="pct-hint" style="padding:10px 14px">暂无对标，点击「刷新对标」拉取 exchangePriceList。</div>';
   }
   html += '</div></div>';
 
@@ -849,27 +1094,29 @@ function renderDetail() {
 
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
-    html += '<th>方向</th><th>层</th><th>委笔数</th><th>价格区间</th><th>铺单价</th><th><span class="th-help" title="步长=10^(-price_precision)，如 3→0.001。区间内网格价个数（含两端），例 1.000–1.015→16 档；1.000–1.0015 仅 2 档(1.000、1.001)。">档位数</span></th><th>相对中间价%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th>操作</th>';
+    html += '<th>方向</th><th>层</th><th>委笔数 / 档位数</th><th>价格区间</th><th>真实波动价</th><th>相对 Mid%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th>操作</th>';
     html += '</tr></thead><tbody>';
     boxes.forEach(function(box) {
       var isSell = (box.direction==-1||box.direction=='-1');
-      var pr = parseTwoPartRange(box.price_float);
-      var ticks = countPriceGridSteps(box.price_float, item.price_precision);
+      var spread = realAbsoluteSpreadFromPriceFloat(box.price_float, benchMidStr);
+      var ticks = countPriceGridStepsForBox(box.price_float, item.price_precision, benchMidStr);
       var pctTxt = '';
-      if (benchMid && pr) pctTxt = pctBandFromPrices(pr.lo, pr.hi, benchMid);
+      if (benchMidStr && spread && spread.loAbs && spread.hiAbs) {
+        pctTxt = pctBandFromAbsSpread(spread.loAbs, spread.hiAbs, benchMidStr);
+      }
       var priceLine = formatRangeDisplay(box.price_float, item.price_precision);
       html += '<tr>';
       html += '<td class="'+(isSell?'dir-sell':'dir-buy')+'">'+(isSell?'Sell':'Buy')+'</td>';
       html += '<td style="font-weight:700"><span class="editable" data-raw="'+escAttr(String(box.dom))+'" onclick="openBoxEdit('+box.box_id+',\'dom\',this)">'+box.dom+'</span></td>';
-      html += '<td><span class="editable" data-raw="'+escAttr(String(box.trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+box.trust_num+'</span></td>';
+      html += '<td class="trust-ticks-cell"><span class="editable" data-raw="'+escAttr(String(box.trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+box.trust_num+'</span>';
+      html += '<span class="ticks-n" title="步长 '+esc(tickStr)+'">'+(ticks!=null?ticks+' 档':'—')+'</span></td>';
       html += '<td class="price-float-cell"><span class="editable" data-raw="'+escAttr(String(box.price_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(priceLine)+'</span></td>';
-      html += '<td class="price-usd-cell" style="white-space:normal;max-width:168px">';
-      if (pr) {
-        html += '<span class="price-usd-range">'+esc(formatPriceNum(pr.lo, item.price_precision))+' – '+esc(formatPriceNum(pr.hi, item.price_precision))+'</span>';
-        if (benchMid) html += '<div style="font-size:10px;color:var(--text3);margin-top:3px;font-weight:500">对标 Mid '+esc(formatPriceNum(benchMid, item.price_precision))+'</div>';
+      html += '<td class="price-usd-cell" style="white-space:normal;max-width:200px">';
+      if (spread && spread.loAbs && spread.hiAbs) {
+        html += '<span class="price-usd-range">'+esc(trimDecStrFixed(spread.loAbs, item.price_precision))+' – '+esc(trimDecStrFixed(spread.hiAbs, item.price_precision))+'</span>';
+        html += '<div class="price-real-note">'+(spread.mode === 'pct' ? 'Mid×(配置÷100)' : '配置为绝对价')+'</div>';
       } else html += '<span style="color:var(--text3)">—</span>';
       html += '</td>';
-      html += '<td style="color:var(--purple);font-weight:700" title="步长 '+esc(String(tick))+'">'+(ticks!=null?ticks:'—')+'</td>';
       html += '<td style="font-size:11px;color:var(--text2)">'+esc(pctTxt||'—')+'</td>';
       html += '<td><span class="editable" data-raw="'+escAttr(String(box.number_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'number_float\',this)">'+esc(box.number_float)+'</span></td>';
       html += '<td><span class="editable" data-raw="'+escAttr(String(box.change_trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'change_trust_num\',this)">'+box.change_trust_num+'</span></td>';
@@ -1109,7 +1356,8 @@ function openStrategyForm(pid) {
     var k = row[0], lbl = row[1], typ = row[2];
     var v = item[k];
     if (v === undefined || v === null) v = '';
-    html += '<div class="form-row"><label>'+esc(lbl)+'</label><input type="'+(typ==='number'?'number':'text')+'" data-field="'+escAttr(k)+'" value="'+escAttr(String(v))+'"></div>';
+    var extra = (k === 'price_precision') ? ' min="0" max="18"' : '';
+    html += '<div class="form-row"><label>'+esc(lbl)+'</label><input type="'+(typ==='number'?'number':'text')+'" data-field="'+escAttr(k)+'" value="'+escAttr(String(v))+'"'+extra+'></div>';
   });
   g.innerHTML = html;
   var taRow = document.createElement('div');
@@ -1180,12 +1428,31 @@ function openBoxForm(boxId) {
     var k = row[0], lbl = row[1], typ = row[2];
     var v = box[k];
     if (v === undefined || v === null) v = '';
-    if ((k === 'price_float' || k === 'number_float' || k === 'change_number_float') && parseTwoPartRange(v)) {
-      v = normalizeRangeFieldValue(k, v, prec);
+    if (BOX_RANGE_SPLIT_FIELDS[k]) {
+      var norm = String(v);
+      if (parseTwoPartRange(norm.replace(/\s/g, ''))) {
+        norm = normalizeRangeFieldValue(k, norm, prec);
+      }
+      var parts = splitRangePartsLoHi(norm);
+      html += '<div class="form-row form-row-range" data-range-field="'+escAttr(k)+'">';
+      html += '<label>'+esc(lbl)+'</label>';
+      html += '<div class="range-pair">';
+      html += '<input type="text" inputmode="decimal" autocomplete="off" data-range-part="lo" placeholder="左端（小）" value="'+escAttr(parts.lo)+'">';
+      html += '<span class="range-sep">—</span>';
+      html += '<input type="text" inputmode="decimal" autocomplete="off" data-range-part="hi" placeholder="右端（大）" value="'+escAttr(parts.hi)+'">';
+      html += '</div>';
+      if (k === 'price_float') {
+        html += '<p class="form-range-foot" id="boxFormPriceReal"></p>';
+      }
+      html += '</div>';
+    } else {
+      html += '<div class="form-row"><label>'+esc(lbl)+'</label><input type="'+(typ==='number'?'number':'text')+'" data-field="'+escAttr(k)+'" value="'+escAttr(String(v))+'"></div>';
     }
-    html += '<div class="form-row"><label>'+esc(lbl)+'</label><input type="'+(typ==='number'?'number':'text')+'" data-field="'+escAttr(k)+'" value="'+escAttr(String(v))+'"></div>';
   });
   g.innerHTML = html;
+  var ep = st ? getEpEntry(st.symbol_id) : null;
+  var bmStr = st && ep ? pickBenchMidStr(ep, st.benchmark_exchange) : '';
+  setupBoxFormPriceRealRow(prec, bmStr);
   document.getElementById('boxFormMask').classList.add('open');
 }
 
@@ -1202,17 +1469,32 @@ async function saveBoxForm() {
   btn.textContent = '保存中...';
   var g = document.getElementById('boxFormGrid');
   var fields = {};
-  g.querySelectorAll('[data-field]').forEach(function(inp) {
+  var bx = getBoxById(bid);
+  var st = bx ? getItem(bx.pid) : getItem(curPid);
+  var prec = st && st.price_precision != null ? st.price_precision : 8;
+
+  var rangeRows = g.querySelectorAll('.form-row-range[data-range-field]');
+  for (var ri = 0; ri < rangeRows.length; ri++) {
+    var row = rangeRows[ri];
+    var fk = row.getAttribute('data-range-field');
+    var loInp = row.querySelector('input[data-range-part="lo"]');
+    var hiInp = row.querySelector('input[data-range-part="hi"]');
+    if (!loInp || !hiInp) continue;
+    var merged = mergeBoxRangeField(loInp.value, hiInp.value, fk, prec);
+    if (merged === null) {
+      btn.disabled = false;
+      btn.textContent = '💾 保存';
+      return;
+    }
+    fields[fk] = merged;
+  }
+
+  g.querySelectorAll('input[data-field],textarea[data-field]').forEach(function(inp) {
     var k = inp.getAttribute('data-field');
     if (!k) return;
     fields[k] = inp.value;
   });
-  var bx = getBoxById(bid);
-  var st = bx ? getItem(bx.pid) : getItem(curPid);
-  var prec = st && st.price_precision != null ? st.price_precision : 8;
-  ['price_float','number_float','change_number_float'].forEach(function(fk) {
-    if (fields[fk] !== undefined) fields[fk] = normalizeRangeFieldValue(fk, fields[fk], prec);
-  });
+
   var fd = new FormData();
   fd.append('action', 'update_box_row');
   fd.append('box_id', bid);
