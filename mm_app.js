@@ -138,6 +138,8 @@ function syncDepthDevBnTargetInput() {
 }
 var bnWs = null;
 var bnWsDebounce = null;
+var _lastOurDepthStats = {};
+var DEPTH_COMPARE_REF_KEY = 'mmDepthCompareRefPrice';
 
 var LIST_LABELS = {
   pid:'PID', symbol_id:'交易对ID', symbol:'交易对代码', show_name:'展示名称', status:'开关(0关1开)',
@@ -985,32 +987,27 @@ function renderDepthCoverageRows(mid, ourBids, ourAsks, bnBids, bnAsks) {
   host.innerHTML = html;
 }
 
-function renderAutonomousDepthChart(mid, bids, asks) {
-  var cv = document.getElementById('depthOurCanvas');
-  var foot = document.getElementById('depthOurFoot');
-  if (!cv) return;
-  var dpr = typeof window.devicePixelRatio === 'number' ? window.devicePixelRatio : 1;
-  var cssW = cv.clientWidth || 720;
-  if (cssW < 200) cssW = 720;
-  var cssH = 220;
-  cv.width = Math.floor(cssW * dpr);
-  cv.height = Math.floor(cssH * dpr);
-  cv.style.height = cssH + 'px';
-  var ctx = cv.getContext('2d');
-  if (!ctx) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, cssW, cssH);
-  var padL = 44, padR = 52, padT = 14, padB = 28;
-  var W = cssW - padL - padR, H = cssH - padT - padB;
-  if (!bids.length || !asks.length) {
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '12px system-ui,sans-serif';
-    ctx.fillText('暂无铺单深度数据', padL, padT + 40);
-    if (foot) foot.innerHTML = '';
-    return;
+function pickFirstStat(stats, keys) {
+  if (!stats) return null;
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    if (stats[k] !== undefined && stats[k] !== null && String(stats[k]).trim() !== '') return stats[k];
   }
+  return null;
+}
+
+function sumBookSidesUSDT(bids, asks) {
+  var bidU = 0, askU = 0, i;
+  for (i = 0; i < (bids || []).length; i++) bidU += bids[i][0] * bids[i][1];
+  for (i = 0; i < (asks || []).length; i++) askU += asks[i][0] * asks[i][1];
+  return { bidU: bidU, askU: askU };
+}
+
+/** bids 价高→低、asks 价低→高；refMid 为对比竖线锚定价（两侧累积在此闭合） */
+function buildCumulativeDepthPts(bids, asks, refMid) {
+  if (!bids || !bids.length || !asks || !asks.length) return null;
   var bestBid = parseFloat(bids[0][0]), bestAsk = parseFloat(asks[0][0]);
-  if (!(mid > 0)) mid = (bestBid + bestAsk) / 2;
+  var midUse = (refMid > 0 && isFinite(refMid)) ? refMid : (bestBid + bestAsk) / 2;
   var bidsAsc = bids.slice().sort(function(a, b) { return parseFloat(a[0]) - parseFloat(b[0]); });
   var asksAsc = asks.slice().sort(function(a, b) { return parseFloat(a[0]) - parseFloat(b[0]); });
   var i, cum, ptsB = [], ptsA = [];
@@ -1028,62 +1025,205 @@ function renderAutonomousDepthChart(mid, bids, asks) {
   var pMin = ptsB.length ? ptsB[0].p : bestBid;
   var pMax = ptsA.length ? ptsA[ptsA.length - 1].p : bestAsk;
   if (!(pMax > pMin)) pMax = pMin * 1.001;
+  pMin = Math.min(pMin, midUse * 0.9995);
+  pMax = Math.max(pMax, midUse * 1.0005);
   var maxC = Math.max(ptsB.length ? ptsB[ptsB.length - 1].c : 0, ptsA.length ? ptsA[ptsA.length - 1].c : 0, 1);
-  function xOf(price) {
-    return padL + (price - pMin) / (pMax - pMin) * W;
+  return { ptsB: ptsB, ptsA: ptsA, pMin: pMin, pMax: pMax, maxC: maxC, bestBid: bestBid, bestAsk: bestAsk, midUse: midUse };
+}
+
+function renderDepthChartsFooter(ourBids, ourAsks, ourMid, bnBids, bnAsks, bnMid, stats) {
+  var footOur = document.getElementById('depthOurFoot');
+  var footBn = document.getElementById('depthBnFoot');
+  if (footOur) {
+    if (ourBids && ourBids.length && ourAsks && ourAsks.length) {
+      var bestBid = parseFloat(ourBids[0][0]), bestAsk = parseFloat(ourAsks[0][0]);
+      var mp = (ourMid > 0 && isFinite(ourMid)) ? ourMid : (bestBid + bestAsk) / 2;
+      var t = sumBookSidesUSDT(ourBids, ourAsks);
+      var pv = pickFirstStat(stats, ['pv', 'PV', 'page_pv', 'pagePv']);
+      var uv = pickFirstStat(stats, ['uv', 'UV', 'unique_visitor', 'unique_visitors', 'uniqueVisitor']);
+      var on = pickFirstStat(stats, ['order_num', 'orderNum']);
+      var row2 = '<div class="dof-row2">';
+      if (pv != null || uv != null) {
+        row2 += '<span class="dof-pvuv" title="来自 depth API data.stats（若后端未返回则显示 —）">PV ' + esc(String(pv != null ? pv : '—')) + ' · UV ' + esc(String(uv != null ? uv : '—')) + '</span>';
+      }
+      row2 += '<span title="全簿买/卖侧累计 USDT">总买 ' + esc(formatDepthCompact(t.bidU)) + ' · 总卖 ' + esc(formatDepthCompact(t.askU)) + '</span>';
+      if (on != null) row2 += ' · <span title="stats.order_num">挂单 ' + esc(String(on)) + '</span>';
+      row2 += '</div>';
+      footOur.innerHTML = '<div class="dof-row1">' +
+        '<span class="dof-ap">AP ' + esc(String(bestAsk)) + '</span>' +
+        '<span class="dof-bp">BP ' + esc(String(bestBid)) + '</span>' +
+        '<span class="dof-mp">MP ' + esc(String(+mp.toFixed(12)).replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '')) + '</span></div>' + row2;
+    } else {
+      footOur.innerHTML = '';
+    }
   }
-  function yOf(cumV) {
-    return padT + H - (cumV / maxC) * H;
+  if (footBn) {
+    if (bnBids && bnBids.length && bnAsks && bnAsks.length) {
+      var bb = parseFloat(bnBids[0][0]), ba = parseFloat(bnAsks[0][0]);
+      var bmp = (bnMid > 0 && isFinite(bnMid)) ? bnMid : (bb + ba) / 2;
+      footBn.innerHTML = '<span class="dof-bn-tag">Binance</span> AP ' + esc(String(ba)) + ' · BP ' + esc(String(bb)) + ' · Mid ' + esc(String(+bmp.toFixed(2)));
+    } else {
+      footBn.innerHTML = '<span class="dof-bn-tag">Binance</span> <span class="depth-meta-muted">暂无 REST 深度</span>';
+    }
   }
-  var xMid = xOf(mid);
-  ctx.strokeStyle = 'rgba(148,163,184,.35)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(xMid, padT);
-  ctx.lineTo(xMid, padT + H);
-  ctx.stroke();
+}
+
+function getDepthCompareRefMid(fallbackMid) {
+  var inp = document.getElementById('depthCompareRefPrice');
+  if (inp && String(inp.value).trim()) {
+    var v = parseFloat(inp.value);
+    if (isFinite(v) && v > 0) return v;
+  }
+  try {
+    var s = sessionStorage.getItem(DEPTH_COMPARE_REF_KEY);
+    if (s) {
+      var v2 = parseFloat(s);
+      if (isFinite(v2) && v2 > 0) return v2;
+    }
+  } catch (e) { void e; }
+  return fallbackMid > 0 ? fallbackMid : 0;
+}
+
+function syncDepthCompareRefFromMid() {
+  var m = window._depthLastMid;
+  if (!(m > 0) && window._depthLastOurBids && window._depthLastOurAsks && window._depthLastOurBids.length && window._depthLastOurAsks.length) {
+    m = (parseFloat(window._depthLastOurBids[0][0]) + parseFloat(window._depthLastOurAsks[0][0])) / 2;
+  }
+  var inp = document.getElementById('depthCompareRefPrice');
+  if (inp && m > 0) {
+    inp.value = String(+m.toFixed(8)).replace(/\.?0+$/, '');
+    try { sessionStorage.setItem(DEPTH_COMPARE_REF_KEY, inp.value); } catch (e2) { void e2; }
+  }
+  renderDepthCompareChart();
+}
+
+function saveDepthCompareRefFromInput() {
+  var inp = document.getElementById('depthCompareRefPrice');
+  if (!inp) return;
+  var v = parseFloat(inp.value);
+  if (isFinite(v) && v > 0) {
+    try { sessionStorage.setItem(DEPTH_COMPARE_REF_KEY, String(v)); } catch (e) { void e; }
+  }
+  renderDepthCompareChart();
+}
+
+function drawDepthBookOnCtx(ctx, ptsB, ptsA, xOf, yOf, padT, H, xRef, fillBid, fillAsk, strokeBid, strokeAsk) {
   var j;
-  ctx.fillStyle = 'rgba(16,185,129,.35)';
+  ctx.fillStyle = fillBid;
   ctx.beginPath();
   if (ptsB.length) {
     ctx.moveTo(xOf(ptsB[0].p), padT + H);
-    for (j = 0; j < ptsB.length; j++) {
-      ctx.lineTo(xOf(ptsB[j].p), yOf(ptsB[j].c));
-    }
-    ctx.lineTo(xMid, padT + H);
+    for (j = 0; j < ptsB.length; j++) ctx.lineTo(xOf(ptsB[j].p), yOf(ptsB[j].c));
+    ctx.lineTo(xRef, padT + H);
     ctx.closePath();
     ctx.fill();
   }
-  ctx.fillStyle = 'rgba(239,68,68,.35)';
+  ctx.fillStyle = fillAsk;
   ctx.beginPath();
   if (ptsA.length) {
-    ctx.moveTo(xMid, padT + H);
-    for (j = 0; j < ptsA.length; j++) {
-      ctx.lineTo(xOf(ptsA[j].p), yOf(ptsA[j].c));
-    }
+    ctx.moveTo(xRef, padT + H);
+    for (j = 0; j < ptsA.length; j++) ctx.lineTo(xOf(ptsA[j].p), yOf(ptsA[j].c));
     ctx.lineTo(xOf(ptsA[ptsA.length - 1].p), padT + H);
     ctx.closePath();
     ctx.fill();
   }
-  ctx.strokeStyle = 'rgba(16,185,129,.9)';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = strokeBid;
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
   for (j = 0; j < ptsB.length; j++) {
     if (j === 0) ctx.moveTo(xOf(ptsB[j].p), yOf(ptsB[j].c));
     else ctx.lineTo(xOf(ptsB[j].p), yOf(ptsB[j].c));
   }
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(239,68,68,.9)';
+  ctx.strokeStyle = strokeAsk;
   ctx.beginPath();
   for (j = 0; j < ptsA.length; j++) {
     if (j === 0) ctx.moveTo(xOf(ptsA[j].p), yOf(ptsA[j].c));
     else ctx.lineTo(xOf(ptsA[j].p), yOf(ptsA[j].c));
   }
   ctx.stroke();
+}
+
+/** 铺单 + Binance 累积深度同坐标对比；竖线 = 可编辑参考价 */
+function renderDepthCompareChart() {
+  var cv = document.getElementById('depthCompareCanvas');
+  if (!cv) return;
+  var ob = window._depthLastOurBids || [], oa = window._depthLastOurAsks || [];
+  var bb = window._depthLastBnBids || [], ba = window._depthLastBnAsks || [];
+  var bmid = window._depthLastMid || 0;
+  var inpRef = document.getElementById('depthCompareRefPrice');
+  if (inpRef && !String(inpRef.value).trim() && bmid > 0) {
+    try {
+      var sv = sessionStorage.getItem(DEPTH_COMPARE_REF_KEY);
+      if (sv) inpRef.value = sv;
+      else inpRef.value = String(+bmid.toFixed(8)).replace(/\.?0+$/, '');
+    } catch (e0) {
+      inpRef.value = String(+bmid.toFixed(8)).replace(/\.?0+$/, '');
+    }
+  }
+  var refMid = getDepthCompareRefMid(bmid);
+  if (!(refMid > 0) && ob.length && oa.length) {
+    refMid = (parseFloat(ob[0][0]) + parseFloat(oa[0][0])) / 2;
+  }
+  var our = buildCumulativeDepthPts(ob, oa, refMid);
+  var bn = (bb.length && ba.length) ? buildCumulativeDepthPts(bb, ba, refMid) : null;
+  renderDepthChartsFooter(ob, oa, bmid, bb, ba, bmid, _lastOurDepthStats || {});
+
+  var dpr = typeof window.devicePixelRatio === 'number' ? window.devicePixelRatio : 1;
+  var cssW = cv.clientWidth || 720;
+  if (cssW < 200) cssW = 720;
+  var cssH = 240;
+  cv.width = Math.floor(cssW * dpr);
+  cv.height = Math.floor(cssH * dpr);
+  cv.style.height = cssH + 'px';
+  var ctx = cv.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+  var padL = 44, padR = 52, padT = 18, padB = 32;
+  var W = cssW - padL - padR, H = cssH - padT - padB;
+  if (!our) {
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '12px system-ui,sans-serif';
+    ctx.fillText('暂无铺单深度数据', padL, padT + 40);
+    window._depthCompareMeta = null;
+    return;
+  }
+  var pMin = our.pMin, pMax = our.pMax;
+  if (bn) {
+    pMin = Math.min(pMin, bn.pMin);
+    pMax = Math.max(pMax, bn.pMax);
+  }
+  if (!(pMax > pMin)) pMax = pMin * 1.001;
+  var maxC = our.maxC * 1.02;
+  if (bn) maxC = Math.max(maxC, bn.maxC * 1.02);
+  maxC = Math.max(maxC, 1);
+  function xOf(price) {
+    return padL + (price - pMin) / (pMax - pMin) * W;
+  }
+  function yOf(cumV) {
+    return padT + H - (cumV / maxC) * H;
+  }
+  var xRef = xOf(refMid);
+  xRef = Math.max(padL, Math.min(padL + W, xRef));
+  if (bn) {
+    ctx.globalAlpha = 0.45;
+    drawDepthBookOnCtx(ctx, bn.ptsB, bn.ptsA, xOf, yOf, padT, H, xRef, 'rgba(59,130,246,.45)', 'rgba(249,115,22,.45)', 'rgba(37,99,235,.95)', 'rgba(194,65,12,.95)');
+    ctx.globalAlpha = 1;
+  }
+  drawDepthBookOnCtx(ctx, our.ptsB, our.ptsA, xOf, yOf, padT, H, xRef, 'rgba(16,185,129,.4)', 'rgba(239,68,68,.4)', 'rgba(5,150,105,.95)', 'rgba(220,38,38,.95)');
+  ctx.strokeStyle = 'rgba(15,23,42,.85)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(xRef, padT);
+  ctx.lineTo(xRef, padT + H);
+  ctx.stroke();
+  ctx.setLineDash([]);
   ctx.fillStyle = '#64748b';
   ctx.font = '9px system-ui,sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('价格', cssW / 2, cssH - 6);
+  ctx.fillText('价格（绿/红=铺单 蓝/橙=Binance）', cssW / 2, cssH - 8);
   ctx.save();
   ctx.translate(12, padT + H / 2);
   ctx.rotate(-Math.PI / 2);
@@ -1092,33 +1232,46 @@ function renderAutonomousDepthChart(mid, bids, asks) {
   ctx.restore();
   ctx.textAlign = 'left';
   ctx.fillText(formatDepthCompact(maxC), padL, padT - 2);
-  ctx.fillText('0', padL, padT + H + 12);
+  ctx.fillText('0', padL, padT + H + 14);
   ctx.textAlign = 'right';
-  ctx.fillText(String(+pMin.toFixed(8)), padL, padT + H + 12);
+  ctx.fillText(String(+pMin.toFixed(6)), padL, padT + H + 14);
   ctx.textAlign = 'right';
-  ctx.fillText(String(+pMax.toFixed(8)), padL + W, padT + H + 12);
-  if (foot) {
-    foot.innerHTML = '<span class="dof-ap">AP ' + esc(String(bestAsk)) + '</span>' +
-      '<span class="dof-bp">BP ' + esc(String(bestBid)) + '</span>' +
-      '<span class="dof-mp">MP ' + esc(String(+mid.toFixed(12)).replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '')) + '</span>';
+  ctx.fillText(String(+pMax.toFixed(6)), padL + W, padT + H + 14);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 9px system-ui,sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('参考价 ' + formatDepthPriceTip(refMid), xRef, padT - 4);
+
+  if (cv.dataset.depthCmpBound !== '1') {
+    cv.dataset.depthCmpBound = '1';
+    cv.addEventListener('mousemove', onDepthCompareCanvasMove);
+    cv.addEventListener('mouseleave', onDepthCompareCanvasLeave);
   }
-  if (cv.dataset.depthBound !== '1') {
-    cv.dataset.depthBound = '1';
-    cv.addEventListener('mousemove', onDepthOurCanvasMove);
-    cv.addEventListener('mouseleave', onDepthOurCanvasLeave);
-  }
-  window._depthOurChartMeta = { ptsB: ptsB, ptsA: ptsA, pMin: pMin, pMax: pMax, maxC: maxC, mid: mid, padL: padL, padR: padR, padT: padT, padB: padB, W: W, H: H, cssW: cssW, cssH: cssH };
+  window._depthCompareMeta = {
+    refMid: refMid,
+    pMin: pMin,
+    pMax: pMax,
+    maxC: maxC,
+    ourMid: bmid,
+    padL: padL,
+    padT: padT,
+    W: W,
+    H: H,
+    cssW: cssW,
+    cssH: cssH,
+    hasBn: !!bn
+  };
 }
 
-function onDepthOurCanvasLeave() {
+function onDepthCompareCanvasLeave() {
   var tip = document.getElementById('depthOurTooltip');
   if (tip) tip.style.display = 'none';
 }
 
-function onDepthOurCanvasMove(ev) {
-  var meta = window._depthOurChartMeta;
+function onDepthCompareCanvasMove(ev) {
+  var meta = window._depthCompareMeta;
   var tip = document.getElementById('depthOurTooltip');
-  var cv = document.getElementById('depthOurCanvas');
+  var cv = document.getElementById('depthCompareCanvas');
   if (!meta || !tip || !cv) return;
   var rect = cv.getBoundingClientRect();
   var mx = ev.clientX - rect.left;
@@ -1129,15 +1282,32 @@ function onDepthOurCanvasMove(ev) {
     return;
   }
   var lines = [];
-  lines.push('<b>' + formatDepthPriceTip(price) + '</b>（价）');
+  lines.push('<b>' + formatDepthPriceTip(price) + '</b>');
+  lines.push('对比参考价 <b>' + formatDepthPriceTip(meta.refMid) + '</b>');
+  lines.push('— 铺单 —');
   DEPTH_COVERAGE_TIERS.forEach(function(tier) {
-    var o = calcDepthBandUSDT(window._depthLastOurBids || [], window._depthLastOurAsks || [], meta.mid, tier.frac);
+    var o = calcDepthBandUSDT(window._depthLastOurBids || [], window._depthLastOurAsks || [], meta.ourMid > 0 ? meta.ourMid : meta.refMid, tier.frac);
     lines.push(formatBandPctForTip(tier.frac) + ' : ' + formatDepthCompact(o.bid) + ' / ' + formatDepthCompact(o.ask));
   });
+  if (meta.hasBn) {
+    lines.push('— Binance —');
+    DEPTH_COVERAGE_TIERS.forEach(function(tier) {
+      var b = calcDepthBandUSDT(window._depthLastBnBids || [], window._depthLastBnAsks || [], meta.ourMid > 0 ? meta.ourMid : meta.refMid, tier.frac);
+      lines.push(formatBandPctForTip(tier.frac) + ' : ' + formatDepthCompact(b.bid) + ' / ' + formatDepthCompact(b.ask));
+    });
+  }
   tip.innerHTML = lines.join('<br>');
   tip.style.display = 'block';
   tip.style.left = (ev.clientX + 12) + 'px';
   tip.style.top = (ev.clientY + 12) + 'px';
+}
+
+/** @deprecated 使用 renderDepthCompareChart */
+function renderAutonomousDepthChart(mid, bids, asks) {
+  void mid;
+  void bids;
+  void asks;
+  renderDepthCompareChart();
 }
 
 function switchDepthTab(name) {
@@ -1148,8 +1318,7 @@ function switchDepthTab(name) {
     p.classList.toggle('active', p.getAttribute('data-depth-pane') === name);
   });
   if (name === 'ourdepth' && window._depthLastOurBids) {
-    var cv = document.getElementById('depthOurCanvas');
-    if (cv && cv.clientWidth) renderAutonomousDepthChart(window._depthLastMid, window._depthLastOurBids, window._depthLastOurAsks);
+    setTimeout(function() { renderDepthCompareChart(); }, 30);
   }
 }
 
@@ -1162,7 +1331,7 @@ function normDepthRows(arr, limit) {
 }
 
 function extractOurBook(d) {
-  if (!d || d.status !== 200 || !d.data) return {bids:[], asks:[], mid:0};
+  if (!d || d.status !== 200 || !d.data) return {bids:[], asks:[], mid:0, stats:{}};
   var data = d.data;
   var stats = data.stats || {};
   var mid = parseFloat(stats.mark_price || 0);
@@ -1173,7 +1342,7 @@ function extractOurBook(d) {
   if (!(mid > 0) && bids.length && asks.length) {
     mid = (bids[0][0] + asks[0][0]) / 2;
   }
-  return {bids: bids, asks: asks, mid: mid};
+  return {bids: bids, asks: asks, mid: mid, stats: stats};
 }
 
 function renderDepthBars(containerId, bids, asks, n) {
@@ -1261,7 +1430,7 @@ function renderDetail() {
   html += '<div class="depth-tabs-bar">';
   html += '<button type="button" class="depth-tab active" data-depth-tab="compare" onclick="switchDepthTab(\'compare\')">柱状对比</button>';
   html += '<button type="button" class="depth-tab" data-depth-tab="coverage" onclick="switchDepthTab(\'coverage\')">API / Binance 覆盖</button>';
-  html += '<button type="button" class="depth-tab" data-depth-tab="ourdepth" onclick="switchDepthTab(\'ourdepth\')">自主深度</button>';
+  html += '<button type="button" class="depth-tab" data-depth-tab="ourdepth" onclick="switchDepthTab(\'ourdepth\')">铺单/币安曲线</button>';
   html += '</div>';
   html += '<div class="depth-tab-body">';
   html += '<div class="depth-tab-pane active" data-depth-pane="compare">';
@@ -1283,9 +1452,16 @@ function renderDetail() {
   html += '<div class="depth-coverage-hint"><span class="depth-cov-lbl">多档覆盖</span> <span class="depth-help-ico" title="各档为距中间价对称带宽内的累计 USDT 深度；主百分比=min(买侧占比,卖侧占比)；B/S 为铺单相对币安单侧占比。万1=0.01%，万5=0.05%，千1=0.1%…">ⓘ</span></div>';
   html += '<div id="depthCoverageRows" class="depth-coverage-list"></div></div>';
   html += '<div class="depth-tab-pane" data-depth-pane="ourdepth">';
-  html += '<div class="depth-our-chart-wrap"><canvas id="depthOurCanvas" width="720" height="220"></canvas></div>';
+  html += '<div class="depth-compare-curve-bar">';
+  html += '<label>对比参考价 <input type="number" id="depthCompareRefPrice" step="any" placeholder="默认盘口 Mid" title="两侧累积深度在此价闭合；可与实际 Mid 不同便于对齐观察" onchange="saveDepthCompareRefFromInput()"></label>';
+  html += '<button type="button" class="btn btn-ghost" style="font-size:11px;padding:4px 10px" onclick="syncDepthCompareRefFromMid()">同步 Mid</button>';
+  html += '<button type="button" class="btn btn-primary" style="font-size:11px;padding:4px 10px" onclick="saveDepthCompareRefFromInput()">应用参考价</button>';
+  html += '<span class="depth-compare-curve-hint" title="下层半透明为 Binance REST 深度，上层为铺单 API；虚线为参考价。">同图叠加对比 · 悬停看分带宽 USDT</span>';
+  html += '</div>';
+  html += '<div class="depth-our-chart-wrap"><canvas id="depthCompareCanvas" width="720" height="240"></canvas></div>';
   html += '<div class="depth-our-foot" id="depthOurFoot"></div>';
-  html += '<p class="depth-legend depth-legend-compact" style="padding:4px 10px 10px;margin:0" title="曲线为铺单 API 累积深度；悬停画布可查看各带宽 USDT。左绿买盘、右红卖盘。">自主深度 · 左买右卖 · 悬停看带宽</p>';
+  html += '<div class="depth-bn-foot" id="depthBnFoot"></div>';
+  html += '<p class="depth-legend depth-legend-compact" style="padding:4px 10px 10px;margin:0" title="stats 含 pv/uv 时展示在铺单行；总买/卖为全簿 USDT 累计。">PV/UV 来自 depth API stats；总买、总卖为铺单全簿 USDT</p>';
   html += '</div></div>';
   html += '<div id="depthOurTooltip" class="depth-our-tooltip"></div></div>';
 
@@ -1540,8 +1716,8 @@ function updateDepthOptimizationHints() {
     + ' 应用选中/全部应用会同时写入 number_float 与 change_number_float。一单一档粗算约 400～850 笔。';
   tbl += '<div class="box-depth-opt-hd" title="'+escAttr(hdTip)+'">';
   tbl += '📐 <b>固量优化</b> ';
-  tbl += '<span class="box-opt-kpill" title="'+escAttr('k = 深度目标占比 ÷ 当前 ±1% 较小侧占比。将当前固量区间整体乘以 k 得到下方建议区间（再经友好进位）。')+'">k≈'+esc(k.toFixed(3))+'</span> ';
-  tbl += '<span class="box-opt-hd-ico" title="'+escAttr(hdTip)+'">ⓘ</span>';
+  tbl += '<span class="box-opt-kpill" role="button" tabindex="0" onclick="openBoxOptKHelp(event)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openBoxOptKHelp(event);}">k≈'+esc(k.toFixed(3))+'</span> ';
+  tbl += '<span class="box-opt-hd-ico" role="button" tabindex="0" onclick="openBoxOptKHelp(event)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openBoxOptKHelp(event);}" title="点击查看 k 的说明">ⓘ</span>';
   tbl += '</div>';
   tbl += '<div class="box-depth-opt-actions">';
   tbl += '<button type="button" class="btn btn-primary" onclick="applyBoxOptSuggestions(\'selected\')">应用选中</button>';
@@ -1638,6 +1814,7 @@ async function refreshDepthNow() {
     var ourJ = await fetch(DEPTH_OUR + sid).then(function(r){return r.json();});
     _lastOurDepth = ourJ;
     var our = extractOurBook(ourJ);
+    _lastOurDepthStats = our.stats || {};
     var mid = our.mid || 0;
     if (!(mid > 0) && _lastBnDepth && _lastBnDepth.bids && _lastBnDepth.bids.length && _lastBnDepth.asks && _lastBnDepth.asks.length) {
       mid = (parseFloat(_lastBnDepth.bids[0][0]) + parseFloat(_lastBnDepth.asks[0][0])) / 2;
@@ -1708,7 +1885,7 @@ async function refreshDepthNow() {
     window._depthLastBnBids = bnBids;
     window._depthLastBnAsks = bnAsks;
     renderDepthCoverageRows(bmid, our.bids, our.asks, bnBids, bnAsks);
-    renderAutonomousDepthChart(bmid, our.bids, our.asks);
+    renderDepthCompareChart();
     updateDepthBookMetaBar(our.bids, our.asks, bnBids, bnAsks, bmid);
     updateDepthOptimizationHints();
   } catch(e) {
@@ -2140,6 +2317,34 @@ function toast(msg) {
   var h = document.getElementById('strategyFormHint');
   if (h) h.textContent = MM_TEXT.strategyFormHint;
 })();
+function openBoxOptKHelp(ev) {
+  if (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+  var pop = document.getElementById('boxOptKPopover');
+  var body = document.getElementById('boxOptKPopoverBody');
+  if (!pop || !body) {
+    toast('k = 深度目标占比 ÷ 当前 ±1% 较小侧铺单/币安占比；建议固量 ≈ 原固量×k。点应用写入 number_float 与 change_number_float。');
+    return;
+  }
+  var pill = document.querySelector('#boxDepthOptPanel .box-opt-kpill');
+  var ktxt = pill ? pill.textContent.replace(/\s+/g, '') : 'k';
+  body.innerHTML = '<p><strong>' + esc(ktxt) + '</strong> 怎么算：用详情里「深度目标」的百分比，除以当前铺单相对 Binance 在 <strong>±1% 价格带</strong> 内的<strong>较小侧占比</strong>。</p>' +
+    '<p><strong>用来做什么：</strong>把每层 Box 的 <code>number_float</code>（固量区间）整体乘以这个 k，再经 5/10 友好进位和数量精度，就是表格「→ 建议」列。<strong>k &gt; 1</strong> 一般表示要加厚深度，<strong>k &lt; 1</strong> 表示可缩量。</p>' +
+    '<p><strong>落库：</strong>点「应用选中」或「全部应用」会同时更新 <code>number_float</code> 与 <code>change_number_float</code>。</p>';
+  pop.classList.add('open');
+  pop.setAttribute('aria-hidden', 'false');
+}
+
+function closeBoxOptKPopover() {
+  var pop = document.getElementById('boxOptKPopover');
+  if (pop) {
+    pop.classList.remove('open');
+    pop.setAttribute('aria-hidden', 'true');
+  }
+}
+
 initMmEndpointSidebarForm();
 syncDepthDevBnTargetInput();
 loadData();
