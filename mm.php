@@ -227,32 +227,36 @@ html,body{
 .info-spacer{flex:1}
 .info-switch{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2)}
 
-/* 参数表格（紧凑多列） */
+/* 策略参数（仪表盘式：徽章 + 快切 + 统一编辑） */
 .params-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;margin-bottom:14px;overflow:hidden;box-shadow:var(--card-shadow)}
-.params-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 14px 4px;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,var(--bg3),var(--bg2))}
-.params-title{font-size:11px;font-weight:700;color:var(--text2);letter-spacing:.4px;text-transform:uppercase;margin:0}
-.params-hint{font-size:10px;color:var(--text3);margin:0;padding:4px 14px 6px;line-height:1.35}
-.params-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:1px 6px;padding:6px 10px 10px;background:var(--border2)}
-.param{padding:5px 8px;font-size:11px;background:var(--bg2);border-radius:6px;min-width:0}
-.param .pl{font-size:9px;color:var(--text3);letter-spacing:.2px;margin-bottom:1px;line-height:1.2;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.param .pv{font-weight:600;font-variant-numeric:tabular-nums;color:var(--text);font-size:11px;line-height:1.25;word-break:break-all}
-.param .pv.editable{cursor:pointer;border-bottom:1px dashed var(--border);display:inline;max-width:100%}
-.param .pv.editable:hover{color:var(--blue);border-color:var(--blue)}
-.param-wide{grid-column:1/-1}
+.params-toolbar{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px 20px;padding:14px 16px;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,#f8fafc,var(--bg2))}
+.params-brand{flex:1;min-width:220px}
+.params-title{display:block;font-size:13px;font-weight:800;color:var(--text);letter-spacing:.02em;margin-bottom:8px}
+.metric-row{display:flex;flex-wrap:wrap;gap:8px}
+.metric-badge{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(180deg,#eff6ff,#e0f2fe);border:1px solid #bae6fd;border-radius:10px;padding:5px 12px;font-size:12px;box-shadow:0 1px 2px rgba(14,165,233,.08)}
+.metric-badge .mb-k{color:#0369a1;font-weight:700;font-size:10px;letter-spacing:.06em;text-transform:uppercase}
+.metric-badge .mb-v{color:#0c4a6e;font-weight:700;font-variant-numeric:tabular-nums;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.params-quick-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.quick-tog{display:inline-flex;align-items:center;gap:8px;background:var(--bg3);padding:8px 14px;border-radius:12px;border:1px solid var(--border2);box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.quick-lbl{font-size:12px;color:var(--text2);font-weight:700;white-space:nowrap}
+.btn-pill{border-radius:999px;padding:8px 18px;font-size:12px;font-weight:700}
+.params-foot{font-size:11px;color:var(--text3);padding:10px 16px 12px;margin:0;line-height:1.45;background:#f8fafc;border-top:1px solid var(--border2)}
 
-/* Box 表格 */
+/* Box 表格（参考交易台：轻分割、圆角工具条） */
 .box-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:var(--card-shadow)}
-.box-title{font-size:12px;font-weight:700;color:var(--text2);letter-spacing:.4px;text-transform:uppercase;padding:10px 16px 8px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,var(--bg3),var(--bg2))}
+.box-title{font-size:12px;font-weight:800;color:var(--text);letter-spacing:.04em;text-transform:uppercase;padding:12px 16px 8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,#f8fafc,var(--bg2))}
+.box-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 16px 12px;border-bottom:1px solid var(--border2);background:var(--bg2)}
+.box-toolbar-hint{font-size:11px;color:var(--text3);margin-left:auto}
 .box-count{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700}
 .box-count-sell{background:var(--red-bg);color:var(--red)}
 .box-count-buy{background:var(--green-bg);color:var(--green)}
 
 .box-tbl{width:100%;border-collapse:collapse;font-size:12px}
-.box-tbl thead th{padding:9px 10px;text-align:left;font-size:9px;font-weight:700;letter-spacing:.35px;text-transform:uppercase;color:var(--text3);background:var(--bg3);border-bottom:1px solid var(--border);white-space:nowrap}
-.box-tbl tbody tr{border-bottom:1px solid var(--border2);transition:.1s}
-.box-tbl tbody tr:hover{background:var(--bg4)}
-.box-tbl tbody tr:last-child{border-bottom:none}
-.box-tbl td{padding:8px 12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.box-tbl thead th{padding:10px 12px;text-align:left;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--text3);background:transparent;border-bottom:2px solid var(--border2);white-space:nowrap}
+.box-tbl tbody tr{transition:background .12s}
+.box-tbl tbody tr:hover{background:#f8fafc}
+.box-tbl tbody td{padding:10px 12px;font-variant-numeric:tabular-nums;white-space:nowrap;border-bottom:1px solid #f1f5f9}
+.box-tbl tbody tr:last-child td{border-bottom:none}
 .dir-buy{color:var(--green);font-weight:700}
 .dir-sell{color:var(--red);font-weight:700}
 .editable{cursor:pointer;border-bottom:1px dashed var(--border);padding-bottom:1px;display:inline-block}
@@ -323,10 +327,9 @@ html,body{
 .ws-dot.err{background:var(--red)}
 
 .knock-json{font-size:10px;font-family:ui-monospace,monospace;background:var(--bg3);padding:6px 8px;border-radius:6px;max-height:72px;overflow:auto;white-space:pre-wrap;word-break:break-all;cursor:pointer;border:1px dashed var(--border)}
-.price-float-cell{vertical-align:top;max-width:200px;white-space:normal!important}
-.price-float-main{display:block}
-.price-float-real{display:block;font-size:10px;color:var(--text3);margin-top:4px;line-height:1.35;font-weight:500}
-.price-float-real b{color:var(--green);font-weight:700}
+.price-float-cell{vertical-align:top;max-width:140px;white-space:normal!important}
+.price-usd-cell{vertical-align:top}
+.price-usd-range{color:var(--blue);font-weight:800;font-variant-numeric:tabular-nums;font-size:12px}
 .th-help{cursor:help;border-bottom:1px dotted var(--text3)}
 .knock-json:hover{border-color:var(--blue)}
 
@@ -336,8 +339,7 @@ html,body{
 .toast{position:fixed;top:64px;left:50%;transform:translateX(-50%) translateY(-20px);background:#1e293b;color:#f8fafc;padding:8px 18px;border-radius:20px;font-size:13px;opacity:0;transition:.25s;z-index:600;pointer-events:none;box-shadow:0 8px 24px rgba(15,23,42,.2)}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .empty{text-align:center;padding:60px 20px;color:var(--text3);font-size:15px}
-@media(max-width:600px){.params-grid{grid-template-columns:repeat(2,1fr)}}
-@media(min-width:1100px){.params-grid{grid-template-columns:repeat(6,1fr)}}
+@media(max-width:700px){.box-toolbar-hint{width:100%;margin-left:0;margin-top:4px}}
 </style>
 </head>
 <body>
@@ -770,8 +772,7 @@ function renderDetail() {
   html += '<span class="info-sid">SID:'+item.symbol_id+' · PID:'+item.pid+'</span>';
   html += '<span class="info-tag '+(isOn?'info-tag-on':'info-tag-off')+'">'+(isOn?'● 运行中':'● 已关闭')+'</span>';
   html += '<span class="info-tag '+(isHedge?'info-tag-hedge':'info-tag-self')+'">'+(isHedge?'对冲模式':'自主做市')+'</span>';
-  html += '<span class="info-spacer"></span>';
-  html += '<span class="info-switch">总开关 <label class="sw"><input type="checkbox" '+(isOn?'checked':'')+' onchange="quickToggle(\'list\','+item.pid+',this.checked?1:0)"><span class="sl"></span></label></span>';
+  html += '<span class="info-tag" style="background:'+(item.is_knock==1?'var(--green-bg)':'var(--bg4)')+';color:'+(item.is_knock==1?'var(--green)':'var(--text3)')+'">'+(item.is_knock==1?'● 敲单开':'○ 敲单关')+'</span>';
   html += '</div>';
 
   // 对标价（exchangePriceList）
@@ -814,36 +815,41 @@ function renderDetail() {
   html += '<span style="font-size:11px;color:var(--text3)">（滑块为运营目标区间示意，不写入数据库）</span>';
   html += '</div></div>';
 
+  var knockOn = item.is_knock == 1;
+  var stratTxt = (STRATEGY_MAP[item.strategy] || '') + (item.strategy != null ? ' ('+item.strategy+')' : '');
   html += '<div class="params-card">';
-  html += '<div class="params-head">';
+  html += '<div class="params-toolbar">';
+  html += '<div class="params-brand">';
   html += '<span class="params-title">📋 策略参数</span>';
-  html += '<span class="card-actions"><button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation();openStrategyForm('+item.pid+')">📝 表单编辑全部</button></span>';
-  html += '</div>';
-  html += '<p class="params-hint">点击数值或 ✏️ 快捷修改；「表单编辑」一次保存全字段含 knock_data。</p>';
-  html += '<div class="params-grid">';
-  var paramKeys = ['symbol_id','symbol','show_name','status','maker_tag','api_agent_host','unilateral_limit','benchmark_exchange','benchmark_type','strategy','trading_gap','contract_ratio','paving_ratio','price_step','price_precision','number_precision','depth_optimization','hedge_mode','is_knock','not_hedge_number'];
-  paramKeys.forEach(function(k) {
-    var v = item[k];
-    var display = fmtDisplay(k, v);
-    var rawVal = (v === undefined || v === null) ? '' : String(v);
-    html += '<div class="param"><div class="pl">'+label(LIST_LABELS,k)+'<button type="button" class="btn-icon" title="编辑" onclick="event.stopPropagation();openListEdit('+item.pid+',\''+k+'\',this.parentNode.nextElementSibling)">✏️</button></div>';
-    html += '<div class="pv editable" data-raw="'+escAttr(rawVal)+'" onclick="openListEdit('+item.pid+',\''+k+'\',this)">'+esc(display)+'</div></div>';
-  });
-  var knockPretty = parseKnockPretty(item.knock_data);
-  html += '<div class="param param-wide"><div class="pl">'+label(LIST_LABELS,'knock_data')+'<button type="button" class="btn-icon" title="编辑 JSON" onclick="event.stopPropagation();openListEdit('+item.pid+',\'knock_data\',this.parentNode.nextElementSibling)">✏️</button><span style="font-weight:400">点击区域编辑</span></div>';
-  html += '<div class="knock-json" onclick="openListEdit('+item.pid+',\'knock_data\',this)">'+esc(knockPretty)+'</div></div>';
+  html += '<div class="metric-row">';
+  html += '<span class="metric-badge"><span class="mb-k">PID</span><span class="mb-v">'+item.pid+'</span></span>';
+  html += '<span class="metric-badge"><span class="mb-k">SID</span><span class="mb-v">'+esc(String(item.symbol_id))+'</span></span>';
+  html += '<span class="metric-badge"><span class="mb-k">精度</span><span class="mb-v">'+esc(String(item.price_precision))+'</span></span>';
+  html += '<span class="metric-badge"><span class="mb-k">账户</span><span class="mb-v">'+esc(String(item.maker_tag||'—'))+'</span></span>';
+  html += '<span class="metric-badge"><span class="mb-k">对标</span><span class="mb-v">'+esc(String(item.benchmark_exchange||'—'))+'</span></span>';
+  html += '<span class="metric-badge"><span class="mb-k">策略</span><span class="mb-v">'+esc(stratTxt||'—')+'</span></span>';
   html += '</div></div>';
+  html += '<div class="params-quick-actions">';
+  html += '<div class="quick-tog"><span class="quick-lbl">运行开关</span><label class="sw"><input type="checkbox" '+(isOn?'checked':'')+' onchange="quickToggle(\'list\','+item.pid+',this.checked?1:0,\'status\')"><span class="sl"></span></label></div>';
+  html += '<div class="quick-tog"><span class="quick-lbl">敲单</span><label class="sw"><input type="checkbox" '+(knockOn?'checked':'')+' onchange="quickToggle(\'list\','+item.pid+',this.checked?1:0,\'is_knock\')"><span class="sl"></span></label></div>';
+  html += '<button type="button" class="btn btn-primary btn-pill" onclick="openStrategyForm('+item.pid+')">⚙️ 统一修改参数</button>';
+  html += '</div></div>';
+  html += '<p class="params-foot">所有字段（含 knock_data JSON）在弹窗中一次性编辑保存；上方仅保留运行与敲单快捷开关。</p>';
+  html += '</div>';
 
   html += '<div class="box-card">';
-  html += '<div class="box-title" style="flex-wrap:wrap">📦 Box 配置层';
-  html += '<span class="box-count box-count-sell">ask '+sellBoxes.length+' 层</span>';
-  html += '<span class="box-count box-count-buy">bid '+buyBoxes.length+' 层</span>';
-  html += '<span class="card-actions" style="margin-left:auto"><span style="font-size:11px;color:var(--text3)">单行点 ✏️ 或点单元格编辑</span></span>';
+  html += '<div class="box-title">📦 Box 配置层';
+  html += '<span class="box-count box-count-sell">Sell '+sellBoxes.length+'</span>';
+  html += '<span class="box-count box-count-buy">Buy '+buyBoxes.length+'</span>';
+  html += '</div>';
+  html += '<div class="box-toolbar">';
+  html += '<button type="button" class="btn btn-ghost btn-pill" onclick="loadData()">🔄 刷新</button>';
+  html += '<span class="box-toolbar-hint">点击单元格编辑 · 「整行」打开完整表单</span>';
   html += '</div>';
 
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
-    html += '<th>方向</th><th>层</th><th>委笔数</th><th>价格区间</th><th><span class="th-help" title="步长=10^(-price_precision)，如 3→0.001。区间内网格价个数（含两端），例 1.000–1.015→16 档；1.000–1.0015 仅 2 档(1.000、1.001)。">价格档位数</span></th><th>相对中间价%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期时间</th><th>开关</th><th>操作</th>';
+    html += '<th>方向</th><th>层</th><th>委笔数</th><th>价格区间</th><th>铺单价</th><th><span class="th-help" title="步长=10^(-price_precision)，如 3→0.001。区间内网格价个数（含两端），例 1.000–1.015→16 档；1.000–1.0015 仅 2 档(1.000、1.001)。">档位数</span></th><th>相对中间价%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th>操作</th>';
     html += '</tr></thead><tbody>';
     boxes.forEach(function(box) {
       var isSell = (box.direction==-1||box.direction=='-1');
@@ -852,17 +858,16 @@ function renderDetail() {
       var pctTxt = '';
       if (benchMid && pr) pctTxt = pctBandFromPrices(pr.lo, pr.hi, benchMid);
       var priceLine = formatRangeDisplay(box.price_float, item.price_precision);
-      var realSub = '';
-      if (pr) {
-        realSub = '铺单价 <b>'+esc(formatPriceNum(pr.lo, item.price_precision))+'</b> – <b>'+esc(formatPriceNum(pr.hi, item.price_precision))+'</b>';
-        if (benchMid) realSub += '<br><span style="color:var(--text3);font-weight:500">对标中间价 '+esc(formatPriceNum(benchMid, item.price_precision))+' · 相对区间见右侧列</span>';
-      }
       html += '<tr>';
-      html += '<td class="'+(isSell?'dir-sell':'dir-buy')+'">'+(isSell?'ask':'bid')+'</td>';
+      html += '<td class="'+(isSell?'dir-sell':'dir-buy')+'">'+(isSell?'Sell':'Buy')+'</td>';
       html += '<td style="font-weight:700"><span class="editable" data-raw="'+escAttr(String(box.dom))+'" onclick="openBoxEdit('+box.box_id+',\'dom\',this)">'+box.dom+'</span></td>';
       html += '<td><span class="editable" data-raw="'+escAttr(String(box.trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+box.trust_num+'</span></td>';
-      html += '<td class="price-float-cell"><span class="price-float-main"><span class="editable" data-raw="'+escAttr(String(box.price_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(priceLine)+'</span></span>';
-      if (realSub) html += '<span class="price-float-real">'+realSub+'</span>';
+      html += '<td class="price-float-cell"><span class="editable" data-raw="'+escAttr(String(box.price_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(priceLine)+'</span></td>';
+      html += '<td class="price-usd-cell" style="white-space:normal;max-width:168px">';
+      if (pr) {
+        html += '<span class="price-usd-range">'+esc(formatPriceNum(pr.lo, item.price_precision))+' – '+esc(formatPriceNum(pr.hi, item.price_precision))+'</span>';
+        if (benchMid) html += '<div style="font-size:10px;color:var(--text3);margin-top:3px;font-weight:500">对标 Mid '+esc(formatPriceNum(benchMid, item.price_precision))+'</div>';
+      } else html += '<span style="color:var(--text3)">—</span>';
       html += '</td>';
       html += '<td style="color:var(--purple);font-weight:700" title="步长 '+esc(String(tick))+'">'+(ticks!=null?ticks:'—')+'</td>';
       html += '<td style="font-size:11px;color:var(--text2)">'+esc(pctTxt||'—')+'</td>';
@@ -1066,10 +1071,11 @@ async function saveEdit() {
   btn.disabled=false; btn.textContent='💾 保存';
 }
 
-async function quickToggle(type, id, val) {
+async function quickToggle(type, id, val, field) {
+  field = field || 'status';
   var fd = new FormData();
   fd.append('action', type==='list'?'update_list':'update_box');
-  fd.append('field','status');
+  fd.append('field', field);
   fd.append('value', val);
   if (type==='list') fd.append('pid',id); else fd.append('box_id',id);
   try {
