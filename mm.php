@@ -66,17 +66,23 @@ html,body{
 .sidebar-list::-webkit-scrollbar{width:4px}
 .sidebar-list::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px}
 
-.pid-item{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--border2);transition:.1s;font-size:12px}
+.pid-item{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--border2);transition:.1s;font-size:12px}
 .pid-item:hover{background:var(--bg4)}
 .pid-item.active{background:var(--blue-bg);border-left:3px solid var(--blue)}
 .pid-item.off{opacity:.5}
-.pid-item .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.pid-item .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-top:4px}
 .pid-item .dot.on{background:var(--green)}
 .pid-item .dot.off{background:var(--red)}
-.pid-item .item-info{flex:1;min-width:0}
-.pid-item .item-sym{font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pid-item .item-meta{font-size:10px;color:var(--text3);margin-top:1px}
-.pid-item .item-pid{font-size:10px;color:var(--text3);flex-shrink:0}
+.pid-item .item-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pid-item .item-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:100%;min-width:0}
+.pid-item .item-sym{font-weight:700;color:var(--text);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pid-item .item-meta{font-size:10px;color:var(--text3);margin-top:0;line-height:1.4;word-break:break-word;overflow-wrap:anywhere}
+.pid-item .item-pid{font-size:10px;color:var(--text3);flex-shrink:0;font-variant-numeric:tabular-nums}
+.pid-item .item-depth-line{margin-top:3px;width:100%;min-width:0}
+.pid-item .depth-pct-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;display:inline-block;max-width:100%;box-sizing:border-box;line-height:1.35;word-break:break-word}
+.depth-pct-bad{background:rgba(239,68,68,.12);color:var(--red);border:1px solid rgba(239,68,68,.22)}
+.depth-pct-ok{background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.2)}
+.depth-pct-unk{background:var(--bg4);color:var(--text3);border:1px solid var(--border2)}
 
 /* 右侧详情 */
 .detail-pane{flex:1;min-width:0}
@@ -396,7 +402,7 @@ html,body{
         <input type="text" id="cfgExchangePriceList" class="sac-inp" autocomplete="off">
         <label class="sac-lbl">Binance depth 代理前缀</label>
         <input type="text" id="cfgBnProxy" class="sac-inp" placeholder="index.php?proxy=bn_depth&symbol=" autocomplete="off">
-        <p class="sac-hint">铺单 depth 使用：mm_api + <code>?proxy=depth&amp;symbol_id=</code></p>
+        <p class="sac-hint">铺单 depth：mm_api + <code>?proxy=depth&amp;symbol_id=</code>。币安簿：浏览器连 <code>wss://stream.binance.com</code> 的 <code>@depth</code> 增量；首次仍用本代理拉 REST 快照（5000 档），成功后不再用 REST 刷新币安侧。</p>
         <button type="button" class="btn btn-ghost sac-btn" onclick="saveMmEndpointConfig()">保存并应用</button>
       </div>
       <div class="sidebar-list" id="sidebarList">

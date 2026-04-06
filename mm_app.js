@@ -7,8 +7,10 @@ var MM_API = MM_CFG.apiUrl || 'mm_api.php';
 var EXCHANGE_PRICE_LIST = MM_CFG.exchangePriceList || 'https://app.nn88zl.com/spot/read/debug/exchangePriceList';
 var DEPTH_OUR = MM_CFG.depthOurPrefix || (MM_API + '?proxy=depth&symbol_id=');
 var BN_PROXY = MM_CFG.bnProxy || 'index.php?proxy=bn_depth&symbol=';
-/** 与 index.php?proxy=bn_depth 请求的 limit 一致（币安 REST 单次最大 5000） */
+/** 与 index.php?proxy=bn_depth 请求的 limit 一致（币安 REST 快照单次最大 5000；之后靠 WS 增量维护） */
 var BN_DEPTH_REST_LIMIT = 5000;
+/** WS 增量推盘后防抖刷新 UI（避免每帧拉铺单 depth） */
+var BN_WS_UI_DEBOUNCE_MS = 500;
 /** 铺单 depth 解析档位数上限，须 ≥ 币安档位数，否则远价区间会误显示 0 */
 var OUR_DEPTH_BOOK_ROW_LIMIT = 5000;
 
@@ -138,6 +140,23 @@ function syncDepthDevBnTargetInput() {
 }
 var bnWs = null;
 var bnWsDebounce = null;
+var bnWsUiDebounce = null;
+/**
+ * 币安本地订单簿：首次 REST /api/v3/depth limit=5000 快照 + 官方流程合并 WS buffer，
+ * 之后仅应用 depthUpdate，不再每次依赖 REST（REST 不可用时只要快照能通一次即可由 WS 续步）。
+ */
+var bnBookState = {
+  sym: '',
+  bids: null,
+  asks: null,
+  lastUpdateId: 0,
+  ready: false,
+  bootstrapping: false,
+  buffer: [],
+  wsSymLower: ''
+};
+/** 避免每次 renderDetail 都 stopDepthLive，否则本地币安簿会被清空 */
+var _depthPanelCtx = { pid: null, symbolKey: null };
 var _lastOurDepthStats = {};
 var DEPTH_COMPARE_REF_KEY = 'mmDepthCompareRefPrice';
 
@@ -267,20 +286,20 @@ function renderList() {
     }
     html += '<div class="pid-item'+(isActive?' active':'')+(isOn?'':' off')+devCls+'" onclick="selectPid('+item.pid+')">';
     html += '<span class="dot '+(isOn?'on':'off')+'"></span>';
-    html += '<div class="item-info"><div class="item-sym">'+esc(name)+'</div>';
-    html += '<div class="item-meta">'+esc(sym)+' · '+boxCnt+'层 · '+(item.hedge_mode==1?'对冲':'自主');
+    html += '<div class="item-info">';
+    html += '<div class="item-top"><span class="item-sym">'+esc(name)+'</span><span class="item-pid">#'+item.pid+'</span></div>';
+    html += '<div class="item-meta">'+esc(sym)+' · '+boxCnt+'层 · '+(item.hedge_mode==1?'对冲':'自主')+'</div>';
     if (scan && scan.rMin != null && isFinite(scan.rMin)) {
-      var pc = scan.state === 'bad' ? 'depth-meta-bad' : (scan.state === 'ok' ? 'depth-meta-ok' : 'depth-meta-muted');
+      var bc = scan.state === 'bad' ? 'depth-pct-bad' : (scan.state === 'ok' ? 'depth-pct-ok' : 'depth-pct-unk');
       var tgt = scan.targetBnPct != null ? scan.targetBnPct : getDepthDevBnTargetPct();
       var dev = Math.abs(scan.rMin - tgt);
-      var tip = '±10% 价格带内：铺单 USDT 深度相对币安为 ' + scan.rMin.toFixed(1) + '%（买卖取较小侧）。对标币安目标 ' + tgt + '%。与目标相差超过 10 个百分点标红；当前偏差 ' + dev.toFixed(1) + ' 个百分点。';
-      html += ' · <span class="'+pc+'" title="'+escAttr(tip)+'">对币安 '+scan.rMin.toFixed(1)+'%</span>';
+      var tip = '±10% 价格带内：铺单相对币安 ' + scan.rMin.toFixed(1) + '%（买卖取较小侧）。目标 ' + tgt + '%。偏差 ' + dev.toFixed(1) + ' 个百分点；超过 10 标红。';
+      html += '<div class="item-depth-line"><span class="depth-pct-badge '+bc+'" title="'+escAttr(tip)+'">对币安 '+scan.rMin.toFixed(1)+'%</span></div>';
     } else if (scan && (scan.state === 'err' || scan.state === 'na')) {
-      html += ' · <span class="depth-meta-muted" title="±10% 价带内无法算出铺单/币安占比">对币安 —</span>';
+      var errTip = scan.err ? String(scan.err) : '±10% 价带内无法计算占比（检查铺单 depth、Binance 代理）';
+      html += '<div class="item-depth-line"><span class="depth-pct-badge depth-pct-unk" title="'+escAttr(errTip)+'">对币安 —</span></div>';
     }
     html += '</div></div>';
-    html += '<span class="item-pid">#'+item.pid+'</span>';
-    html += '</div>';
   });
   document.getElementById('sidebarList').innerHTML = html || '<div style="padding:20px;text-align:center;color:var(--text3)">无匹配结果</div>';
 }
@@ -300,10 +319,25 @@ function selectPid(pid) {
   if (window.innerWidth <= 768) document.getElementById('detail').scrollIntoView({behavior:'smooth'});
 }
 
+function bnBookInvalidate() {
+  bnBookState.ready = false;
+  bnBookState.bids = null;
+  bnBookState.asks = null;
+  bnBookState.lastUpdateId = 0;
+  bnBookState.bootstrapping = false;
+  bnBookState.buffer = [];
+  bnBookState.sym = '';
+}
+
 function stopDepthLive() {
   if (depthPollTimer) { clearInterval(depthPollTimer); depthPollTimer = null; }
   if (bnWsDebounce) { clearTimeout(bnWsDebounce); bnWsDebounce = null; }
+  if (bnWsUiDebounce) { clearTimeout(bnWsUiDebounce); bnWsUiDebounce = null; }
   if (bnWs) { try { bnWs.close(); } catch(e) {} bnWs = null; }
+  bnBookState.wsSymLower = '';
+  bnBookInvalidate();
+  _depthPanelCtx.pid = null;
+  _depthPanelCtx.symbolKey = null;
   var d = document.getElementById('wsStatus');
   if (d) { d.className = 'ws-dot'; d.title = ''; }
 }
@@ -900,9 +934,9 @@ function updateDepthBookMetaBar(ourBids, ourAsks, bnBids, bnAsks, bmid) {
   }
   var eo = computeDepthBookExtent(ourBids, ourAsks, bmid);
   var eb = computeDepthBookExtent(bnBids, bnAsks, bmid);
-  var tipBn = 'REST /api/v3/depth 单次请求每侧最多 ' + BN_DEPTH_REST_LIMIT + ' 档；实际返回档数见买/卖笔数。';
+  var tipBn = '币安侧：首次 REST /api/v3/depth limit=' + BN_DEPTH_REST_LIMIT + ' 快照，之后由浏览器 @depth WebSocket 增量维护（展示每侧最多 ' + BN_DEPTH_REST_LIMIT + ' 档）。';
   var tipFar = '最远%：从中间价到当前订单簿中买侧最远档（最低价）、卖侧最远档（最高价）的较大偏离。';
-  var tipWs = 'Binance 现货 diff depth 流 @1000ms；收到推送后防抖再拉 REST 刷新，另每 10s 定时拉一次。';
+  var tipWs = '铺单仍按定时拉取；币安簿在快照成功后不再每次走 REST，仅 WS 更新。';
   var h = '';
   h += '<span class="depth-meta-seg" title="'+escAttr(tipBn)+'">铺单 <b>'+eo.nb+'</b>买/<b>'+eo.na+'</b>卖';
   if (eo.maxSpanPct != null && isFinite(eo.maxSpanPct)) h += ' · 最远<b>'+eo.maxSpanPct.toFixed(2)+'%</b>';
@@ -910,7 +944,7 @@ function updateDepthBookMetaBar(ourBids, ourAsks, bnBids, bnAsks, bmid) {
   h += '<span class="depth-meta-sep" title="'+escAttr(tipBn+' '+tipFar)+'">币安 <b>'+eb.nb+'</b>买/<b>'+eb.na+'</b>卖';
   if (eb.maxSpanPct != null && isFinite(eb.maxSpanPct)) h += ' · 最远<b>'+eb.maxSpanPct.toFixed(2)+'%</b>';
   h += '</span>';
-  h += '<span class="depth-meta-seg depth-meta-dim" title="'+escAttr(tipWs)+'">REST '+BN_DEPTH_REST_LIMIT+'/侧 · WS 1s</span>';
+  h += '<span class="depth-meta-seg depth-meta-dim" title="'+escAttr(tipWs)+'">币安 '+BN_DEPTH_REST_LIMIT+'/侧 · WS 增量</span>';
   el.innerHTML = h;
 }
 
@@ -1063,7 +1097,7 @@ function renderDepthChartsFooter(ourBids, ourAsks, ourMid, bnBids, bnAsks, bnMid
       var bmp = (bnMid > 0 && isFinite(bnMid)) ? bnMid : (bb + ba) / 2;
       footBn.innerHTML = '<span class="dof-bn-tag">Binance</span> AP ' + esc(String(ba)) + ' · BP ' + esc(String(bb)) + ' · Mid ' + esc(String(+bmp.toFixed(2)));
     } else {
-      footBn.innerHTML = '<span class="dof-bn-tag">Binance</span> <span class="depth-meta-muted">暂无 REST 深度</span>';
+      footBn.innerHTML = '<span class="dof-bn-tag">Binance</span> <span class="depth-meta-muted">暂无深度（需 REST 快照成功后再由 WS 同步）</span>';
     }
   }
 }
@@ -1330,8 +1364,15 @@ function normDepthRows(arr, limit) {
   }).filter(function(r) { return r[0] > 0 && r[1] > 0; });
 }
 
+/** 铺单 depth 接口常见 status 为数字 200 或字符串 "200"，严格 === 会导致整簿为空 */
+function depthListResponseOk(d) {
+  if (!d || d.data == null) return false;
+  var s = d.status;
+  return s === 200 || s === '200' || Number(s) === 200;
+}
+
 function extractOurBook(d) {
-  if (!d || d.status !== 200 || !d.data) return {bids:[], asks:[], mid:0, stats:{}};
+  if (!d || !depthListResponseOk(d)) return {bids:[], asks:[], mid:0, stats:{}};
   var data = d.data;
   var stats = data.stats || {};
   var mid = parseFloat(stats.mark_price || 0);
@@ -1567,6 +1608,120 @@ async function refreshEpBlock() {
 
 var _lastOurDepth = null;
 var _lastBnDepth = null;
+
+function bnLoadSnapshotRowsIntoMaps(map, rows) {
+  if (!map || !rows) return;
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row || row.length < 2) continue;
+    map.set(String(row[0]), String(row[1]));
+  }
+}
+
+function bnApplySideDiff(map, rows) {
+  if (!map || !rows || !rows.length) return;
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row || row.length < 2) continue;
+    var p = String(row[0]), q = String(row[1]);
+    var qf = parseFloat(q);
+    if (!isFinite(qf) || qf === 0) map.delete(p);
+    else map.set(p, q);
+  }
+}
+
+function bnMapsToSortedArrays(bidsMap, asksMap, limit) {
+  limit = limit || BN_DEPTH_REST_LIMIT;
+  var bidEnt = [];
+  bidsMap.forEach(function(q, p) { bidEnt.push([p, q]); });
+  bidEnt.sort(function(a, b) { return parseFloat(b[0]) - parseFloat(a[0]); });
+  var askEnt = [];
+  asksMap.forEach(function(q, p) { askEnt.push([p, q]); });
+  askEnt.sort(function(a, b) { return parseFloat(a[0]) - parseFloat(b[0]); });
+  if (bidEnt.length > limit) bidEnt = bidEnt.slice(-limit);
+  if (askEnt.length > limit) askEnt = askEnt.slice(0, limit);
+  bidEnt.reverse();
+  return { bids: bidEnt, asks: askEnt };
+}
+
+function bnSingleDiffFromMsg(d) {
+  var U = d.U != null ? +d.U : NaN;
+  var u = d.u != null ? +d.u : NaN;
+  if (!isFinite(U) || !isFinite(u)) return null;
+  return { U: U, u: u, b: d.b || [], a: d.a || [], pu: d.pu != null ? +d.pu : null };
+}
+
+function bnApplyOneDiff(ev) {
+  if (ev.u <= bnBookState.lastUpdateId) return true;
+  if (ev.U > bnBookState.lastUpdateId + 1) return false;
+  bnApplySideDiff(bnBookState.bids, ev.b);
+  bnApplySideDiff(bnBookState.asks, ev.a);
+  bnBookState.lastUpdateId = ev.u;
+  return true;
+}
+
+function bnReplayBufferedDiffs(snapshotLastId) {
+  var raw = bnBookState.buffer.slice();
+  bnBookState.buffer = [];
+  var evs = [];
+  var i;
+  for (i = 0; i < raw.length; i++) {
+    if (raw[i].u > snapshotLastId) evs.push(raw[i]);
+  }
+  bnBookState.lastUpdateId = snapshotLastId;
+  if (!evs.length) return true;
+  var first = evs[0];
+  if (!(first.U <= snapshotLastId + 1 && first.u >= snapshotLastId + 1)) return false;
+  for (i = 0; i < evs.length; i++) {
+    if (!bnApplyOneDiff(evs[i])) return false;
+  }
+  return true;
+}
+
+async function tryBootstrapBnBook(bnSym) {
+  if (bnBookState.ready && bnBookState.sym === bnSym) return;
+  if (bnBookState.bootstrapping) return;
+  bnBookState.bootstrapping = true;
+  try {
+    bnBookState.sym = bnSym;
+    var r = await fetch(BN_PROXY + encodeURIComponent(bnSym));
+    var bnJ = await r.json();
+    if (!bnJ || !bnJ.bids || !bnJ.asks || bnJ.lastUpdateId == null) {
+      bnBookState.ready = false;
+      return;
+    }
+    var lid = parseInt(bnJ.lastUpdateId, 10);
+    if (!isFinite(lid)) {
+      bnBookState.ready = false;
+      return;
+    }
+    bnBookState.bids = new Map();
+    bnBookState.asks = new Map();
+    bnLoadSnapshotRowsIntoMaps(bnBookState.bids, bnJ.bids);
+    bnLoadSnapshotRowsIntoMaps(bnBookState.asks, bnJ.asks);
+    if (!bnReplayBufferedDiffs(lid)) {
+      bnBookState.ready = false;
+      bnBookState.bids = null;
+      bnBookState.asks = null;
+      bnBookState.lastUpdateId = 0;
+      bnBookState.buffer = [];
+      return;
+    }
+    bnBookState.ready = true;
+  } catch (e) {
+    bnBookState.ready = false;
+  } finally {
+    bnBookState.bootstrapping = false;
+  }
+}
+
+function scheduleBnBookUiRefresh() {
+  if (bnWsUiDebounce) return;
+  bnWsUiDebounce = setTimeout(function() {
+    bnWsUiDebounce = null;
+    refreshDepthNow();
+  }, BN_WS_UI_DEBOUNCE_MS);
+}
 
 var DEPTH_GOAL_STORAGE_KEY = 'mmDepthGoalPct';
 
@@ -1811,6 +1966,8 @@ async function refreshDepthNow() {
   var bnSym = String(item.symbol||'').replace(/_/g,'').toUpperCase();
   var bnBids = [], bnAsks = [];
   try {
+    if (bnBookState.sym && bnBookState.sym !== bnSym) bnBookInvalidate();
+
     var ourJ = await fetch(DEPTH_OUR + sid).then(function(r){return r.json();});
     _lastOurDepth = ourJ;
     var our = extractOurBook(ourJ);
@@ -1821,17 +1978,19 @@ async function refreshDepthNow() {
     }
     renderDepthBars('depthOurBars', our.bids, our.asks, 28);
 
-    var bnJ = await fetch(BN_PROXY + encodeURIComponent(bnSym)).then(function(r){return r.json();});
+    await tryBootstrapBnBook(bnSym);
+
     var bmid = mid;
     var rv = document.getElementById('depthRatioVal');
     var o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
     var b1 = { bid: 0, ask: 0 };
     var rBid = null, rAsk = null, rMin = null;
 
-    if (bnJ && bnJ.bids && bnJ.asks) {
-      _lastBnDepth = bnJ;
-      bnBids = bnJ.bids;
-      bnAsks = bnJ.asks;
+    if (bnBookState.ready && bnBookState.sym === bnSym && bnBookState.bids && bnBookState.asks) {
+      var sorted = bnMapsToSortedArrays(bnBookState.bids, bnBookState.asks, BN_DEPTH_REST_LIMIT);
+      bnBids = sorted.bids;
+      bnAsks = sorted.asks;
+      _lastBnDepth = { bids: bnBids, asks: bnAsks, lastUpdateId: bnBookState.lastUpdateId };
       if (!bmid && bnBids.length && bnAsks.length) {
         bmid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
       }
@@ -1843,21 +2002,18 @@ async function refreshDepthNow() {
       rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
       if (rv) {
         rv.textContent = rMin != null ? rMin.toFixed(1) + '%' : '—';
-        rv.title = rMin != null ? '铺单/币安 ±1% 带宽内深度占比，买卖取较小值' : '缺铺单或币安深度，无法计算';
+        rv.title = rMin != null ? '铺单/币安 ±1% 带宽内深度占比（币安簿为 WS 增量维护）' : '缺铺单或币安深度，无法计算';
       }
     } else {
-      var elBn = document.getElementById('depthBnBars');
-      if (elBn) elBn.innerHTML = '<div class="depth-legend">Binance 无此交易对或请求失败</div>';
-      if (rv) {
-        rv.textContent = '—';
-        rv.title = '当前无币安 REST 深度';
-      }
-      if (_lastBnDepth && _lastBnDepth.bids && _lastBnDepth.asks) {
-        bnBids = _lastBnDepth.bids;
-        bnAsks = _lastBnDepth.asks;
+      var bnJ = await fetch(BN_PROXY + encodeURIComponent(bnSym)).then(function(r){return r.json();});
+      if (bnJ && bnJ.bids && bnJ.asks && bnJ.bids.length && bnJ.asks.length) {
+        _lastBnDepth = bnJ;
+        bnBids = bnJ.bids;
+        bnAsks = bnJ.asks;
         if (!bmid && bnBids.length && bnAsks.length) {
           bmid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
         }
+        renderDepthBars('depthBnBars', bnBids, bnAsks, 28);
         o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
         b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid);
         rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
@@ -1865,7 +2021,30 @@ async function refreshDepthNow() {
         rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
         if (rv) {
           rv.textContent = rMin != null ? rMin.toFixed(1) + '%' : '—';
-          rv.title = rMin != null ? '使用上次成功的币安深度缓存计算' : '';
+          rv.title = rMin != null ? '铺单/币安 ±1% 带宽内深度占比，买卖取较小值' : '缺铺单或币安深度，无法计算';
+        }
+      } else {
+        var elBn = document.getElementById('depthBnBars');
+        if (elBn) elBn.innerHTML = '<div class="depth-legend">Binance 快照未就绪或请求失败（需先成功拉取 5000 档 REST，再由 WS 同步）</div>';
+        if (rv) {
+          rv.textContent = '—';
+          rv.title = '币安本地簿未建立：检查 depth 代理或网络';
+        }
+        if (_lastBnDepth && _lastBnDepth.bids && _lastBnDepth.asks) {
+          bnBids = _lastBnDepth.bids;
+          bnAsks = _lastBnDepth.asks;
+          if (!bmid && bnBids.length && bnAsks.length) {
+            bmid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
+          }
+          o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
+          b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid);
+          rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
+          rAsk = b1.ask > 0 ? o1.ask / b1.ask * 100 : null;
+          rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
+          if (rv) {
+            rv.textContent = rMin != null ? rMin.toFixed(1) + '%' : '—';
+            rv.title = rMin != null ? '使用上次成功的币安深度缓存计算' : '';
+          }
         }
       }
     }
@@ -1895,25 +2074,44 @@ async function refreshDepthNow() {
   }
 }
 
-function initBinanceWs(symLower) {
+function initBinanceWs(symLower, bnSymUpper) {
+  if (!symLower || !bnSymUpper) return;
   if (bnWs) { try { bnWs.close(); } catch(x) {} bnWs = null; }
-  var url = 'wss://stream.binance.com:9443/ws/' + symLower + '@depth@1000ms';
+  bnBookState.wsSymLower = symLower;
+  var symU = String(bnSymUpper).toUpperCase();
+  var url = 'wss://stream.binance.com:9443/ws/' + symLower + '@depth';
   try {
     bnWs = new WebSocket(url);
     bnWs.onopen = function() {
       var d = document.getElementById('wsStatus');
-      if (d) { d.className = 'ws-dot on'; d.title = 'Binance depth diff @1000ms 已连接（较慢推送，减轻刷新压力）'; }
+      if (d) { d.className = 'ws-dot on'; d.title = 'Binance depthUpdate 已连接（REST 5000 档快照后由本机增量维护）'; }
     };
     bnWs.onerror = bnWs.onclose = function() {
       var d = document.getElementById('wsStatus');
       if (d) { d.className = 'ws-dot err'; d.title = 'WS 断开'; }
     };
-    bnWs.onmessage = function() {
-      if (bnWsDebounce) return;
-      bnWsDebounce = setTimeout(function() {
-        bnWsDebounce = null;
-        refreshDepthNow();
-      }, 2500);
+    bnWs.onmessage = function(evt) {
+      var d;
+      try { d = JSON.parse(evt.data); } catch (x) { return; }
+      if (String(d.s || '').toUpperCase() !== symU) return;
+      var diff = bnSingleDiffFromMsg(d);
+      if (!diff) return;
+      if (!bnBookState.ready) {
+        if (bnBookState.buffer.length < 2000) bnBookState.buffer.push(diff);
+        return;
+      }
+      if (!bnApplyOneDiff(diff)) {
+        bnBookState.ready = false;
+        bnBookState.bids = null;
+        bnBookState.asks = null;
+        bnBookState.lastUpdateId = 0;
+        bnBookState.buffer = [diff];
+        setTimeout(function() {
+          tryBootstrapBnBook(symU).then(function() { refreshDepthNow(); });
+        }, 0);
+        return;
+      }
+      scheduleBnBookUiRefresh();
     };
   } catch(e) {
     var d = document.getElementById('wsStatus');
@@ -1922,11 +2120,20 @@ function initBinanceWs(symLower) {
 }
 
 function initDepthPanel(item, benchMid) {
-  stopDepthLive();
+  var pid = item.pid;
+  var symKey = String(item.symbol || '').replace(/_/g, '').toUpperCase();
+  var symL = symKey.toLowerCase();
+  var needReset = _depthPanelCtx.pid !== pid || _depthPanelCtx.symbolKey !== symKey;
+  if (needReset) {
+    stopDepthLive();
+    _depthPanelCtx.pid = pid;
+    _depthPanelCtx.symbolKey = symKey;
+    if (symL) initBinanceWs(symL, symKey);
+  } else if (!bnWs && symL) {
+    initBinanceWs(symL, symKey);
+  }
   refreshDepthNow();
-  depthPollTimer = setInterval(refreshDepthNow, 10000);
-  var symL = String(item.symbol||'').replace(/_/g,'').toLowerCase();
-  if (symL) initBinanceWs(symL);
+  if (!depthPollTimer) depthPollTimer = setInterval(refreshDepthNow, 10000);
 }
 
 /**
@@ -1961,9 +2168,20 @@ async function runManualDepthDeviationScan() {
       var ourJ = await fetch(DEPTH_OUR + sid).then(function(r) { return r.json(); });
       var our = extractOurBook(ourJ);
       var mid = our.mid || 0;
-      var bnJ = await fetch(BN_PROXY + encodeURIComponent(bnSym)).then(function(r) { return r.json(); });
-      var bnBids = bnJ && bnJ.bids ? bnJ.bids : [];
-      var bnAsks = bnJ && bnJ.asks ? bnJ.asks : [];
+      if (!(mid > 0) && our.bids.length && our.asks.length) {
+        mid = (parseFloat(our.bids[0][0]) + parseFloat(our.asks[0][0])) / 2;
+      }
+      var bnBids = [], bnAsks = [];
+      if (bnBookState.ready && bnBookState.sym === bnSym) {
+        var sortedScan = bnMapsToSortedArrays(bnBookState.bids, bnBookState.asks, BN_DEPTH_REST_LIMIT);
+        bnBids = sortedScan.bids;
+        bnAsks = sortedScan.asks;
+      }
+      if (!bnBids.length || !bnAsks.length) {
+        var bnJ = await fetch(BN_PROXY + encodeURIComponent(bnSym)).then(function(r) { return r.json(); });
+        bnBids = bnJ && bnJ.bids && bnJ.bids.length ? bnJ.bids : [];
+        bnAsks = bnJ && bnJ.asks && bnJ.asks.length ? bnJ.asks : [];
+      }
       if (!(mid > 0) && bnBids.length && bnAsks.length) {
         mid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
       }
@@ -1976,14 +2194,21 @@ async function runManualDepthDeviationScan() {
         rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
       }
       var state = 'na';
+      var errHint = '';
       if (rMin != null && isFinite(rMin)) {
         state = Math.abs(rMin - targetBn) > 10 ? 'bad' : 'ok';
       } else {
         state = 'err';
+        var bits = [];
+        if (!depthListResponseOk(ourJ)) bits.push('铺单接口 status≠200');
+        if (!our.bids.length && !our.asks.length) bits.push('铺单侧深度为空');
+        if (!bnBids.length || !bnAsks.length) bits.push('币安侧深度为空');
+        if (!(mid > 0)) bits.push('无有效中间价');
+        errHint = bits.length ? bits.join('；') : '价带内无法汇总 USDT 深度';
       }
-      _depthDevByPid[pid] = { rMin: rMin, targetBnPct: targetBn, state: state };
+      _depthDevByPid[pid] = { rMin: rMin, targetBnPct: targetBn, state: state, err: errHint || undefined };
     } catch (e) {
-      _depthDevByPid[pid] = { rMin: null, targetBnPct: targetBn, state: 'err' };
+      _depthDevByPid[pid] = { rMin: null, targetBnPct: targetBn, state: 'err', err: String(e.message || e) };
     }
     if ((i + 1) % 5 === 0 || i === total - 1) renderList();
   }
