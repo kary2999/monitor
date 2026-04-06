@@ -1534,6 +1534,7 @@ function updateDepthOptimizationHints() {
   var ob = window._depthLastOurBids || [], oa = window._depthLastOurAsks || [];
   var bb = window._depthLastBnBids || [], ba = window._depthLastBnAsks || [];
 
+  var tbl = '';
   var hdTip = '铺单/币安：默认统计该层方向在绝对价区间内的 USDT；若本侧为 0 且带 *，表示区间内买卖两侧合计。'
     + ' k = 「深度目标占比」÷ 当前 ±1% 铺单/币安较小侧占比；建议固量 ≈ 原固量×k，经 5/10 友好进位并按 number_precision 量化。'
     + ' 应用选中/全部应用会同时写入 number_float 与 change_number_float。一单一档粗算约 400～850 笔。';
