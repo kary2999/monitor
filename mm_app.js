@@ -8,6 +8,59 @@ var EXCHANGE_PRICE_LIST = MM_CFG.exchangePriceList || 'https://app.nn88zl.com/sp
 var DEPTH_OUR = MM_CFG.depthOurPrefix || (MM_API + '?proxy=depth&symbol_id=');
 var BN_PROXY = MM_CFG.bnProxy || 'index.php?proxy=bn_depth&symbol=';
 
+function depthOurUrlFromApiBase(apiBase) {
+  var s = String(apiBase || '').trim();
+  if (!s) return 'mm_api.php?proxy=depth&symbol_id=';
+  return s + (s.indexOf('?') >= 0 ? '&' : '?') + 'proxy=depth&symbol_id=';
+}
+
+/** 从 localStorage 覆盖接口地址（换环境） */
+function loadMmEndpointOverridesFromStorage() {
+  var def = typeof window !== 'undefined' && window.MM_CONFIG ? window.MM_CONFIG : {};
+  try {
+    var a = localStorage.getItem('mm_cfg_mm_api');
+    if (a && String(a).trim()) {
+      MM_API = String(a).trim();
+      DEPTH_OUR = depthOurUrlFromApiBase(MM_API);
+    } else {
+      MM_API = def.apiUrl || 'mm_api.php';
+      DEPTH_OUR = def.depthOurPrefix || depthOurUrlFromApiBase(MM_API);
+    }
+    var e = localStorage.getItem('mm_cfg_exchange_price_list');
+    if (e && String(e).trim()) EXCHANGE_PRICE_LIST = String(e).trim();
+    else EXCHANGE_PRICE_LIST = def.exchangePriceList || EXCHANGE_PRICE_LIST;
+    var b = localStorage.getItem('mm_cfg_bn_proxy');
+    if (b && String(b).trim()) BN_PROXY = String(b).trim();
+    else BN_PROXY = def.bnProxy || BN_PROXY;
+  } catch (err) { void err; }
+}
+
+loadMmEndpointOverridesFromStorage();
+
+function initMmEndpointSidebarForm() {
+  var i1 = document.getElementById('cfgMmApi');
+  var i2 = document.getElementById('cfgExchangePriceList');
+  var i3 = document.getElementById('cfgBnProxy');
+  if (i1) i1.value = MM_API;
+  if (i2) i2.value = EXCHANGE_PRICE_LIST;
+  if (i3) i3.value = BN_PROXY;
+}
+
+function saveMmEndpointConfig() {
+  var i1 = document.getElementById('cfgMmApi');
+  var i2 = document.getElementById('cfgExchangePriceList');
+  var i3 = document.getElementById('cfgBnProxy');
+  if (i1 && String(i1.value).trim()) localStorage.setItem('mm_cfg_mm_api', String(i1.value).trim());
+  else localStorage.removeItem('mm_cfg_mm_api');
+  if (i2 && String(i2.value).trim()) localStorage.setItem('mm_cfg_exchange_price_list', String(i2.value).trim());
+  else localStorage.removeItem('mm_cfg_exchange_price_list');
+  if (i3 && String(i3.value).trim()) localStorage.setItem('mm_cfg_bn_proxy', String(i3.value).trim());
+  else localStorage.removeItem('mm_cfg_bn_proxy');
+  loadMmEndpointOverridesFromStorage();
+  initMmEndpointSidebarForm();
+  toast('✅ 接口已保存并生效（下次深度/对标请求使用新地址）');
+}
+
 /**
  * 与 FastAdmin 列表类似的字段枚举（searchList / formatter 可参考）
  * 说明：本页侧栏「运行中」仍按 status==1；若库内与后台一致为 1/2/3，可后续改 filter 与展示
@@ -485,6 +538,68 @@ function scaleQtyRangeStr(raw, k, numberPrecision) {
   return formatQtyRangeAtPrecision(lo, hi, numberPrecision);
 }
 
+/** 数量友好进位：大数靠 10/5，小数靠 0.5/0.1 等，最后再压回 number_precision */
+function roundQtyFriendly(n, numberPrecision) {
+  var r = roundToQtyPrecision(n, numberPrecision);
+  if (!isFinite(r)) return r;
+  if (r === 0) return 0;
+  var x = Math.abs(r);
+  var sign = r < 0 ? -1 : 1;
+  var y;
+  if (x >= 200) y = Math.round(x / 10) * 10;
+  else if (x >= 50) y = Math.round(x / 5) * 5;
+  else if (x >= 15) y = Math.round(x / 5) * 5;
+  else if (x >= 5) y = Math.round(x);
+  else if (x >= 1) y = Math.round(x * 2) / 2;
+  else if (x >= 0.2) y = Math.round(x * 10) / 10;
+  else if (x >= 0.05) y = Math.round(x * 20) / 20;
+  else return r;
+  return roundToQtyPrecision(sign * y, numberPrecision);
+}
+
+function scaleQtyRangeStrFriendly(raw, k, numberPrecision) {
+  var s = scaleQtyRangeStr(raw, k, numberPrecision);
+  if (!s) return null;
+  var r = parseNumericRange(s);
+  if (!r) return s;
+  var lo = roundQtyFriendly(r.lo, numberPrecision);
+  var hi = roundQtyFriendly(r.hi, numberPrecision);
+  if (!isFinite(lo) || !isFinite(hi)) return s;
+  if (lo > hi) { var t = lo; lo = hi; hi = t; }
+  return formatQtyRangeAtPrecision(lo, hi, numberPrecision);
+}
+
+/** 绝对价区间 [lo,hi] 内、指定侧（bid=买盘 / ask=卖盘）累计 USDT */
+function usdtInRangeOnBookSide(bookBids, bookAsks, loStr, hiStr, sideBook) {
+  var lo = parseFloat(loStr), hi = parseFloat(hiStr);
+  if (!isFinite(lo) || !isFinite(hi)) return 0;
+  var a = Math.min(lo, hi), b = Math.max(lo, hi);
+  var sum = 0;
+  if (sideBook === 'bid') {
+    (bookBids || []).forEach(function(row) {
+      var p = parseFloat(row[0]);
+      if (p >= a && p <= b) sum += p * parseFloat(row[1]);
+    });
+  } else {
+    (bookAsks || []).forEach(function(row) {
+      var p = parseFloat(row[0]);
+      if (p >= a && p <= b) sum += p * parseFloat(row[1]);
+    });
+  }
+  return sum;
+}
+
+function boxRowDepthPair(box, benchMidStr, ourBids, ourAsks, bnBids, bnAsks) {
+  var spread = realAbsoluteSpreadFromPriceFloat(box.price_float, benchMidStr);
+  if (!spread || !spread.loAbs || !spread.hiAbs) return { ourU: null, bnU: null };
+  var side = (box.direction == 1 || box.direction == '1') ? 'bid' : 'ask';
+  var lo = spread.loAbs, hi = spread.hiAbs;
+  return {
+    ourU: usdtInRangeOnBookSide(ourBids, ourAsks, lo, hi, side),
+    bnU: usdtInRangeOnBookSide(bnBids, bnAsks, lo, hi, side)
+  };
+}
+
 function scaleTrustIntStr(raw, k) {
   var n = parseInt(String(raw || '').trim(), 10);
   if (!isFinite(n) || n < 0) return null;
@@ -541,8 +656,8 @@ function setupBoxFormPriceRealRow(pricePrecision, benchMidStr) {
     var hi = hiInp ? hiInp.value.trim() : '';
     if (!lo || !hi || !/^[\d.]+$/.test(lo) || !/^[\d.]+$/.test(hi)) {
       realEl.textContent = benchMidStr
-        ? '填写完整后显示真实波动价（按对标 Mid×配置%÷100 换算）'
-        : '填写完整价格区间后显示（绝对价模式）';
+        ? '填写完整后显示真实波动价（对标换算）'
+        : '填写完整后显示真实波动价';
       return;
     }
     var tmp = lo + '-' + hi;
@@ -551,9 +666,9 @@ function setupBoxFormPriceRealRow(pricePrecision, benchMidStr) {
       realEl.textContent = '';
       return;
     }
-    var showLo = displayPriceStr(sp.loAbs);
-    var showHi = displayPriceStr(sp.hiAbs);
-    realEl.textContent = '真实价格波动 ≈ '+showLo+' – '+showHi+(sp.mode === 'pct' ? '（Mid×配置÷100）' : '（配置为绝对价）');
+    var showLo = trimDecStrFixed(String(sp.loAbs), p);
+    var showHi = trimDecStrFixed(String(sp.hiAbs), p);
+    realEl.textContent = '真实价格波动 ≈ ' + showLo + ' – ' + showHi;
   }
   row.querySelectorAll('input[data-range-part]').forEach(function(inp) {
     inp.addEventListener('input', upd);
@@ -1046,7 +1161,7 @@ function renderDetail() {
   html += '</div>';
   html += '<div class="box-toolbar">';
   html += '<button type="button" class="btn btn-ghost btn-pill" onclick="loadData()">🔄 刷新</button>';
-  html += '<span class="box-toolbar-hint">点击单元格编辑 · 「整行」打开完整表单</span>';
+  html += '<span class="box-toolbar-hint">点击单元格编辑 · 右侧图标打开表单</span>';
   html += '</div>';
   html += '<div id="boxDepthOptPanel" class="box-depth-opt"></div>';
 
@@ -1055,7 +1170,7 @@ function renderDetail() {
 
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
-    html += '<th>方向</th><th>层</th><th>委笔数 / 档位数</th><th>价格区间<br><span class="th-sub">真实波动价（精度'+esc(String(pricePrecUi))+'）</span></th><th>相对 Mid%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th>操作</th>';
+    html += '<th>方向</th><th>层</th><th>委笔数</th><th>价格区间<br><span class="th-sub">真实波动价（精度'+esc(String(pricePrecUi))+'）</span></th><th>相对 Mid%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th></th>';
     html += '</tr></thead><tbody>';
     boxesOrdered.forEach(function(box) {
       var isSell = (box.direction==-1||box.direction=='-1');
@@ -1069,13 +1184,12 @@ function renderDetail() {
       html += '<tr>';
       html += '<td class="'+(isSell?'dir-sell':'dir-buy')+'">'+(isSell?'Sell':'Buy')+'</td>';
       html += '<td style="font-weight:700"><span class="editable" data-raw="'+escAttr(String(box.dom))+'" onclick="openBoxEdit('+box.box_id+',\'dom\',this)">'+box.dom+'</span></td>';
-      html += '<td class="trust-ticks-cell"><span class="editable" data-raw="'+escAttr(String(box.trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+box.trust_num+'</span>';
-      html += '<span class="ticks-n" title="步长 '+esc(tickStr)+'">'+(ticks!=null?ticks+' 档':'—')+'</span></td>';
+      html += '<td class="trust-ticks-cell"><span class="editable" data-raw="'+escAttr(String(box.trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+esc(String(box.trust_num))+'</span>';
+      html += '<span class="ticks-inline" title="步长 '+esc(tickStr)+'">'+(ticks!=null?' '+ticks:'')+'</span></td>';
       html += '<td class="price-float-cell price-stack-cell">';
       html += '<div class="price-stack-row"><span class="editable" data-raw="'+escAttr(String(box.price_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(priceLine)+'</span></div>';
       if (spread && spread.loAbs && spread.hiAbs) {
-        html += '<div class="price-stack-real"><span class="price-usd-range">'+esc(trimDecStrFixed(String(spread.loAbs), pricePrecUi))+' – '+esc(trimDecStrFixed(String(spread.hiAbs), pricePrecUi))+'</span>';
-        html += '<div class="price-real-note">'+(spread.mode === 'pct' ? 'Mid×(配置÷100)' : '配置为绝对价')+'</div></div>';
+        html += '<div class="price-stack-real"><span class="price-usd-range">'+esc(trimDecStrFixed(String(spread.loAbs), pricePrecUi))+' – '+esc(trimDecStrFixed(String(spread.hiAbs), pricePrecUi))+'</span></div>';
       } else {
         html += '<div class="price-stack-real"><span style="color:var(--text3)">—</span></div>';
       }
@@ -1086,7 +1200,7 @@ function renderDetail() {
       html += '<td><span class="editable" data-raw="'+escAttr(String(box.change_number_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'change_number_float\',this)">'+esc(box.change_number_float)+'</span></td>';
       html += '<td><span class="editable" data-raw="'+escAttr(String(box.change_survival_time||''))+'" onclick="openBoxEdit('+box.box_id+',\'change_survival_time\',this)">'+esc(box.change_survival_time)+'</span></td>';
       html += '<td><label class="sw"><input type="checkbox" '+(box.status==1?'checked':'')+' onchange="quickToggle(\'box\','+box.box_id+',this.checked?1:0)"><span class="sl"></span></label></td>';
-      html += '<td><button type="button" class="btn-icon" onclick="event.stopPropagation();openBoxForm('+box.box_id+')">✏️ 整行</button></td>';
+      html += '<td><button type="button" class="btn-icon btn-icon-only" title="编辑整行" onclick="event.stopPropagation();openBoxForm('+box.box_id+')">✏️</button></td>';
       html += '</tr>';
     });
     html += '</tbody></table></div>';
@@ -1185,9 +1299,9 @@ function updateDepthOptimizationHints() {
   } else {
     lines.push('当前较小侧占比约 <b>' + rMin.toFixed(1) + '%</b>，目标 <b>' + goal + '%</b>。');
     if (goal > rMin + 0.05) {
-      lines.push('需<strong>加厚</strong>：量/笔数可按系数 <b>k ≈ ' + k.toFixed(3) + '</b>（= 目标÷当前）等比放大 <code>number_float</code>、<code>change_number_float</code>，<code>trust_num</code> / <code>change_trust_num</code> 建议取整（≥1）。');
+      lines.push('需<strong>加厚</strong>：固量可按 <b>k ≈ ' + k.toFixed(3) + '</b>（= 目标÷当前）等比放大；应用建议时变动单数量将与固量同步。');
     } else if (goal + 0.05 < rMin) {
-      lines.push('已<strong>高于</strong>目标，可<strong>缩量</strong>：同上字段按 <b>k ≈ ' + k.toFixed(3) + '</b> 等比缩小。');
+      lines.push('已<strong>高于</strong>目标，可<strong>缩量</strong>：固量按 <b>k ≈ ' + k.toFixed(3) + '</b> 等比缩小。');
     } else {
       lines.push('与目标接近，可微调或维持。');
     }
@@ -1209,24 +1323,83 @@ function updateDepthOptimizationHints() {
 
   var st = getItem(curPid);
   var numPrec = st && st.number_precision != null ? st.number_precision : 8;
+  var item = st;
+  var ep = item ? getEpEntry(item.symbol_id) : null;
+  var benchMidStr = ep && item ? pickBenchMidStr(ep, item.benchmark_exchange) : '';
+  var ob = window._depthLastOurBids || [], oa = window._depthLastOurAsks || [];
+  var bb = window._depthLastBnBids || [], ba = window._depthLastBnAsks || [];
 
-  var tbl = '<div class="box-depth-opt-hd">📐 Box 等比调整参考（k=' + esc(k.toFixed(4)) + '）· 固量/变量建议已按 <b>number_precision=' + esc(String(clampNumberPrecision(numPrec))) + '</b> 量化；复制到「整行」编辑。场景：一单一档，全对委托常约 400～850 笔；除首档外价格区间多作抗深度，表内为粗算。</div>';
-  tbl += '<table class="box-depth-opt-tbl"><thead><tr><th>层</th><th>向</th><th>固量 number_float</th><th>→ 建议</th><th>变量 change_number_float</th><th>→ 建议</th><th>委笔 / 变笔</th><th>→ 建议</th></tr></thead><tbody>';
+  var tbl = '<div class="box-depth-opt-hd">📐 Box 固量优化（k=' + esc(k.toFixed(4)) + '）· 建议已按 <b>number_precision=' + esc(String(clampNumberPrecision(numPrec))) + '</b> 并做 5/10 友好进位；<b>铺单 USDT / 币安 USDT</b> 为该档绝对价区间内在对应侧的累计深度。勾选后「应用选中」或「全部应用」将同时写入 <code>change_number_float</code>=固量。一单一档、全对约 400～850 笔；非首档多为抗深度，粗算。</div>';
+  tbl += '<div class="box-depth-opt-actions">';
+  tbl += '<button type="button" class="btn btn-primary" onclick="applyBoxOptSuggestions(\'selected\')">应用选中</button>';
+  tbl += '<button type="button" class="btn btn-ghost" onclick="applyBoxOptSuggestions(\'all\')">全部应用</button>';
+  tbl += '</div>';
+  tbl += '<table class="box-depth-opt-tbl"><thead><tr>';
+  tbl += '<th class="chk"><input type="checkbox" id="boxOptChkAll" title="全选" onchange="toggleBoxOptSelectAll(this.checked)"></th>';
+  tbl += '<th>层</th><th>向</th><th>铺单 USDT</th><th>币安 USDT</th><th>固量</th><th>→ 建议</th>';
+  tbl += '</tr></thead><tbody>';
   sortBoxesForDisplay(boxes).forEach(function(box) {
     var isSell = (box.direction == -1 || box.direction == '-1');
     var dir = isSell ? '卖' : '买';
-    var nf = scaleQtyRangeStr(box.number_float, k, numPrec);
-    var cf = scaleQtyRangeStr(box.change_number_float, k, numPrec);
-    var tn = scaleTrustIntStr(box.trust_num, k);
-    var ctn = scaleTrustIntStr(box.change_trust_num, k);
-    tbl += '<tr><td>' + esc(String(box.dom)) + '</td><td>' + dir + '</td>';
-    tbl += '<td class="mono">' + esc(String(box.number_float || '—')) + '</td><td class="mono sug">' + esc(nf || '—') + '</td>';
-    tbl += '<td class="mono">' + esc(String(box.change_number_float || '—')) + '</td><td class="mono sug">' + esc(cf || '—') + '</td>';
-    tbl += '<td class="mono">' + esc(String(box.trust_num || '—')) + '/' + esc(String(box.change_trust_num || '—')) + '</td>';
-    tbl += '<td class="mono sug">' + esc(tn || '—') + '/' + esc(ctn || '—') + '</td></tr>';
+    var dp = boxRowDepthPair(box, benchMidStr, ob, oa, bb, ba);
+    var ourS = dp.ourU != null && isFinite(dp.ourU) ? formatDepthCompact(dp.ourU) : '—';
+    var bnS = dp.bnU != null && isFinite(dp.bnU) ? formatDepthCompact(dp.bnU) : '—';
+    var nf = scaleQtyRangeStrFriendly(box.number_float, k, numPrec);
+    tbl += '<tr data-box-id="' + escAttr(String(box.box_id)) + '">';
+    tbl += '<td class="chk"><input type="checkbox" class="box-opt-chk"></td>';
+    tbl += '<td>' + esc(String(box.dom)) + '</td><td>' + dir + '</td>';
+    tbl += '<td class="mono">' + esc(ourS) + '</td><td class="mono">' + esc(bnS) + '</td>';
+    tbl += '<td class="mono">' + esc(String(box.number_float || '—')) + '</td>';
+    tbl += '<td class="mono sug" data-sug-nf="' + escAttr(nf || '') + '">' + esc(nf || '—') + '</td>';
+    tbl += '</tr>';
   });
   tbl += '</tbody></table>';
   boxPanel.innerHTML = tbl;
+}
+
+function toggleBoxOptSelectAll(checked) {
+  document.querySelectorAll('#boxDepthOptPanel .box-opt-chk').forEach(function(c) {
+    c.checked = !!checked;
+  });
+}
+
+async function applyBoxOptSuggestions(mode) {
+  var panel = document.getElementById('boxDepthOptPanel');
+  if (!panel) return;
+  var rows = panel.querySelectorAll('tbody tr[data-box-id]');
+  var jobs = [];
+  rows.forEach(function(tr) {
+    var id = tr.getAttribute('data-box-id');
+    var cb = tr.querySelector('.box-opt-chk');
+    if (mode === 'selected' && (!cb || !cb.checked)) return;
+    var cell = tr.querySelector('[data-sug-nf]');
+    var sug = cell ? String(cell.getAttribute('data-sug-nf') || '').trim() : '';
+    if (!sug || sug === '—') return;
+    jobs.push({ box_id: id, number_float: sug, change_number_float: sug });
+  });
+  if (!jobs.length) {
+    toast('没有可更新的行（请先勾选或确认已有建议值）');
+    return;
+  }
+  var ok = 0;
+  for (var i = 0; i < jobs.length; i++) {
+    var j = jobs[i];
+    var fd = new FormData();
+    fd.append('action', 'update_box_row');
+    fd.append('box_id', j.box_id);
+    fd.append('fields', JSON.stringify({ number_float: j.number_float, change_number_float: j.change_number_float }));
+    try {
+      var r = await fetch(MM_API, { method: 'POST', body: fd }).then(function(res) { return res.json(); });
+      if (r.ok) ok++;
+      else throw new Error(r.error || 'fail');
+    } catch (e) {
+      toast('❌ Box #' + j.box_id + ' ' + (e.message || e));
+      loadData();
+      return;
+    }
+  }
+  toast('✅ 已更新 ' + ok + ' 条 Box 固量/变动量');
+  loadData();
 }
 
 async function refreshDepthNow() {
@@ -1642,4 +1815,5 @@ function toast(msg) {
   var h = document.getElementById('strategyFormHint');
   if (h) h.textContent = MM_TEXT.strategyFormHint;
 })();
+initMmEndpointSidebarForm();
 loadData();

@@ -54,6 +54,13 @@ html,body{
 .sf-btn.sf-on.active{border-color:var(--green);color:var(--green);background:var(--green-bg)}
 .sf-btn.sf-off.active{border-color:var(--red);color:var(--red);background:var(--red-bg)}
 .sidebar-count{font-size:10px;color:var(--text3);padding:6px 12px;border-bottom:1px solid var(--border2)}
+.sidebar-api-cfg{padding:8px 10px 10px;border-bottom:1px solid var(--border2);background:var(--bg4)}
+.sac-title{font-size:10px;font-weight:800;color:var(--text2);margin-bottom:6px}
+.sac-lbl{display:block;font-size:8px;font-weight:700;color:var(--text3);text-transform:uppercase;margin-top:5px;margin-bottom:2px}
+.sac-inp{width:100%;font-size:10px;padding:4px 6px;border:1px solid var(--border);border-radius:5px;background:var(--bg2)}
+.sac-hint{font-size:8px;color:var(--text3);margin:6px 0 4px;line-height:1.35}
+.sac-hint code{font-size:8px;background:var(--bg3);padding:0 3px;border-radius:2px}
+.sac-btn{width:100%;margin-top:6px;font-size:10px;padding:5px}
 
 .sidebar-list{flex:1;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--bg4) transparent}
 .sidebar-list::-webkit-scrollbar{width:4px}
@@ -256,6 +263,12 @@ html,body{
 .box-depth-opt-tbl th{color:var(--text3);font-weight:800;font-size:8px;text-transform:uppercase}
 .box-depth-opt-tbl .mono{font-variant-numeric:tabular-nums;font-family:ui-monospace,monospace}
 .box-depth-opt-tbl .sug{color:var(--blue);font-weight:700}
+.box-depth-opt-tbl .chk{width:14px;text-align:center}
+.box-depth-opt-tbl thead .chk input{vertical-align:middle}
+.box-depth-opt-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px;align-items:center}
+.box-depth-opt-actions .btn{font-size:10px;padding:4px 10px}
+.btn-icon-only{min-width:32px;padding:4px 8px;font-size:14px;line-height:1}
+.box-tbl .ticks-inline{font-size:9px;color:var(--purple);font-weight:700;margin-left:4px;font-variant-numeric:tabular-nums}
 .ws-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--text3);margin-left:6px;vertical-align:middle}
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 .ws-dot.err{background:var(--red)}
@@ -307,6 +320,17 @@ html,body{
         </div>
       </div>
       <div class="sidebar-count" id="sidebarCount">加载中...</div>
+      <div class="sidebar-api-cfg">
+        <div class="sac-title">外部接口（本地保存，换环境可改）</div>
+        <label class="sac-lbl">mm_api.php</label>
+        <input type="text" id="cfgMmApi" class="sac-inp" placeholder="mm_api.php" autocomplete="off">
+        <label class="sac-lbl">exchangePriceList</label>
+        <input type="text" id="cfgExchangePriceList" class="sac-inp" autocomplete="off">
+        <label class="sac-lbl">Binance depth 代理前缀</label>
+        <input type="text" id="cfgBnProxy" class="sac-inp" placeholder="index.php?proxy=bn_depth&symbol=" autocomplete="off">
+        <p class="sac-hint">铺单 depth 使用：mm_api + <code>?proxy=depth&amp;symbol_id=</code></p>
+        <button type="button" class="btn btn-ghost sac-btn" onclick="saveMmEndpointConfig()">保存并应用</button>
+      </div>
       <div class="sidebar-list" id="sidebarList">
         <div class="loading"><div class="spinner"></div></div>
       </div>
