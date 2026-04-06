@@ -11,7 +11,7 @@ if (isset($_GET['proxy']) && $_GET['proxy'] === 'bn_depth' && !empty($_GET['symb
     $sym = preg_replace('/[^A-Z0-9]/', '', strtoupper($_GET['symbol']));
     $ch  = curl_init();
     curl_setopt_array($ch, [
-        CURLOPT_URL            => "https://api.binance.com/api/v3/depth?symbol={$sym}&limit=500",
+        CURLOPT_URL            => "https://api.binance.com/api/v3/depth?symbol={$sym}&limit=5000",
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT        => 10,
         CURLOPT_SSL_VERIFYPEER => false,

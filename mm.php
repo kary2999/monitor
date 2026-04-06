@@ -146,6 +146,10 @@ html,body{
 .depth-meta-muted{color:var(--text3)}
 .sidebar-depth-scan{padding:8px 12px 10px;border-bottom:1px solid var(--border2);background:var(--bg4)}
 .sidebar-depth-scan .sds-title{font-size:10px;font-weight:700;color:var(--text2);margin-bottom:6px}
+.sidebar-depth-scan .sds-target-row{display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.sidebar-depth-scan .sds-target-lbl{font-size:9px;color:var(--text3);flex:1;min-width:120px;line-height:1.3}
+.sidebar-depth-scan .sds-target-inp{width:52px;padding:5px 6px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);font-size:12px;font-variant-numeric:tabular-nums}
+.sidebar-depth-scan .sds-target-unit{font-size:10px;color:var(--text3)}
 .btn-depth-scan{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:11px;cursor:pointer;transition:.12s}
 .btn-depth-scan:hover:not(:disabled){background:var(--blue-bg);border-color:var(--blue)}
 .btn-depth-scan:disabled{opacity:.55;cursor:not-allowed}
@@ -244,6 +248,14 @@ html,body{
 .depth-bar.bid{background:linear-gradient(180deg,#34d399,var(--green))}
 .depth-bar.ask{background:linear-gradient(180deg,#f87171,var(--red))}
 .depth-legend{font-size:8px;color:var(--text3);margin-top:3px}
+.depth-legend-compact{font-size:8px;line-height:1.35}
+.depth-meta-bar{display:flex;flex-wrap:wrap;gap:10px 16px;padding:6px 10px;background:var(--bg3);border-top:1px solid var(--border2);font-size:10px;line-height:1.45;color:var(--text2);align-items:center}
+.depth-meta-seg{display:inline-flex;align-items:center;gap:3px;flex-wrap:wrap}
+.depth-meta-seg b{color:var(--text);font-weight:700}
+.depth-meta-dim{color:var(--text3);font-size:9px}
+.depth-ratio-brk{flex:1;min-width:160px;font-size:10px;line-height:1.4}
+.depth-help-ico{cursor:help;color:var(--blue);font-weight:800;font-size:11px;vertical-align:middle}
+.depth-cov-lbl{font-weight:700;color:var(--text2);font-size:10px}
 .depth-tabs-bar{display:flex;flex-wrap:wrap;gap:4px;padding:6px 10px 0;border-bottom:1px solid var(--border2);background:var(--bg2)}
 .depth-tab{background:var(--bg3);border:1px solid var(--border2);color:var(--text2);font-size:10px;font-weight:600;padding:5px 10px;border-radius:6px 6px 0 0;cursor:pointer;margin-bottom:-1px}
 .depth-tab:hover{color:var(--text);border-color:var(--border)}
@@ -280,7 +292,12 @@ html,body{
 .depth-opt-muted{color:var(--text3)}
 .depth-opt-warn{color:var(--red);font-weight:700}
 .box-depth-opt{padding:8px 10px 10px;border-top:1px solid var(--border2);background:linear-gradient(180deg,#fffbeb,#fff7ed);font-size:10px}
-.box-depth-opt-hd{font-weight:800;margin-bottom:6px;color:var(--text)}
+.box-depth-opt-hd{font-weight:600;margin-bottom:6px;color:var(--text);font-size:11px;line-height:1.4;display:flex;align-items:center;flex-wrap:wrap;gap:6px;cursor:help}
+.box-opt-kpill{font-weight:800;color:var(--blue);cursor:help;border-bottom:1px dotted var(--blue)}
+.box-opt-hd-ico{color:var(--blue);cursor:help;font-size:12px;font-weight:800}
+.box-depth-opt .sug-val{font-variant-numeric:tabular-nums}
+.box-depth-opt .sug-extra{font-size:8px;color:var(--text3);line-height:1.35;margin-top:3px;font-weight:500}
+.box-depth-opt .sug-meta-line{white-space:nowrap}
 .box-depth-opt-tbl{width:100%;border-collapse:collapse;font-size:9px}
 .box-depth-opt-tbl th,.box-depth-opt-tbl td{padding:4px 5px;border-bottom:1px solid var(--border2);text-align:left;vertical-align:top}
 .box-depth-opt-tbl th{color:var(--text3);font-weight:800;font-size:8px;text-transform:uppercase}
@@ -342,8 +359,13 @@ html,body{
           <div class="sf-btn sf-off" id="sfOff" onclick="setFilter('off')">已关闭</div>
         </div>
         <div class="sidebar-depth-scan">
-          <div class="sds-title">深度偏离（仅手动）</div>
-          <button type="button" class="btn-depth-scan" id="btnDepthDeviationScan" onclick="runManualDepthDeviationScan()" title="顺序请求每条策略 depth，量大会慢；不会自动执行">±10% 一键检测全部</button>
+          <div class="sds-title">深度偏离（仅手动 · 对标 Binance）</div>
+          <div class="sds-target-row">
+            <label class="sds-target-lbl" for="depthDevBnTargetPct" title="±10% 价格带内，铺单累计深度相对币安的目标占比；检测时与此比较，偏差超过 10 个百分点标红">对标币安目标</label>
+            <input type="number" id="depthDevBnTargetPct" class="sds-target-inp" min="0" max="100" step="1" value="30" inputmode="numeric" oninput="onDepthDevBnTargetInput()" title="例如 30 表示希望铺单深度达到币安同带的约 30%">
+            <span class="sds-target-unit">%</span>
+          </div>
+          <button type="button" class="btn-depth-scan" id="btnDepthDeviationScan" onclick="runManualDepthDeviationScan()" title="顺序请求每条策略 depth；列表展示「对币安」实际占比 %，与上方目标相差 &gt;10 个百分点则标红">±10% 价带 · 一键检测全部</button>
           <div class="depth-scan-prog" id="depthScanProgress"></div>
         </div>
       </div>
