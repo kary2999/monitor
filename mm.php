@@ -239,6 +239,18 @@ html,body{
 .ratio-row label{font-size:12px;color:var(--text2)}
 .ratio-row input[type=range]{width:160px;accent-color:var(--blue)}
 .ratio-val{font-weight:800;font-variant-numeric:tabular-nums;color:var(--yellow)}
+.depth-goal-row{align-items:center}
+.depth-opt-summary{padding:6px 10px 8px;border-top:1px solid var(--border2);background:#f8fafc;font-size:10px;line-height:1.55;color:var(--text2)}
+.depth-opt-summary-inner b{color:var(--text);font-weight:800}
+.depth-opt-muted{color:var(--text3)}
+.depth-opt-warn{color:var(--red);font-weight:700}
+.box-depth-opt{padding:8px 10px 10px;border-top:1px solid var(--border2);background:linear-gradient(180deg,#fffbeb,#fff7ed);font-size:10px}
+.box-depth-opt-hd{font-weight:800;margin-bottom:6px;color:var(--text)}
+.box-depth-opt-tbl{width:100%;border-collapse:collapse;font-size:9px}
+.box-depth-opt-tbl th,.box-depth-opt-tbl td{padding:4px 5px;border-bottom:1px solid var(--border2);text-align:left;vertical-align:top}
+.box-depth-opt-tbl th{color:var(--text3);font-weight:800;font-size:8px;text-transform:uppercase}
+.box-depth-opt-tbl .mono{font-variant-numeric:tabular-nums;font-family:ui-monospace,monospace}
+.box-depth-opt-tbl .sug{color:var(--blue);font-weight:700}
 .ws-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--text3);margin-left:6px;vertical-align:middle}
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 .ws-dot.err{background:var(--red)}

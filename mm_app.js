@@ -406,6 +406,51 @@ function formatRangeDisplay(str, prec) {
   return trimDecStrFixed(a, prec) + ' – ' + trimDecStrFixed(b, prec);
 }
 
+/** 价格区间等界面展示：最多 5 位小数，再按 trimDecStrFixed 去掉尾零 */
+var PRICE_RANGE_UI_FRAC = 5;
+
+function displayPriceStr(s) {
+  return trimDecStrFixed(String(s == null ? '' : s), PRICE_RANGE_UI_FRAC);
+}
+
+function formatPriceRangeDisplay(str) {
+  var ps = splitRangePartsLoHi(String(str == null ? '' : str).replace(/\s/g, ''));
+  if (!ps.lo || !ps.hi) return String(str == null ? '' : str);
+  var a = ps.lo, b = ps.hi;
+  if (cmpDecimalStrings(a, b) > 0) { var t = a; a = b; b = t; }
+  return displayPriceStr(a) + ' – ' + displayPriceStr(b);
+}
+
+function parseNumericRange(raw) {
+  var ps = splitRangePartsLoHi(String(raw == null ? '' : raw).replace(/\s/g, ''));
+  if (!ps.lo || !ps.hi) return null;
+  var lo = parseFloat(ps.lo), hi = parseFloat(ps.hi);
+  if (!isFinite(lo) || !isFinite(hi)) return null;
+  if (lo < 0 || hi < 0) return null;
+  return { lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
+}
+
+function formatQtyRangePair(lo, hi) {
+  function f(n) {
+    if (!isFinite(n)) return '';
+    return trimDecStrFixed(String(n), 12);
+  }
+  return f(lo) + '-' + f(hi);
+}
+
+function scaleNumericRangeStr(raw, k) {
+  var r = parseNumericRange(raw);
+  if (!r || !(k > 0) || !isFinite(k)) return null;
+  return formatQtyRangePair(r.lo * k, r.hi * k);
+}
+
+function scaleTrustIntStr(raw, k) {
+  var n = parseInt(String(raw || '').trim(), 10);
+  if (!isFinite(n) || n < 0) return null;
+  if (!(k > 0) || !isFinite(k)) return null;
+  return String(Math.max(1, Math.round(n * k)));
+}
+
 function normalizeRangeFieldValue(field, val, pricePrecision) {
   var raw = String(val == null ? '' : val).replace(/\s/g, '');
   var ps = splitRangePartsLoHi(raw);
@@ -465,8 +510,8 @@ function setupBoxFormPriceRealRow(pricePrecision, benchMidStr) {
       realEl.textContent = '';
       return;
     }
-    var showLo = trimDecStrFixed(sp.loAbs, p);
-    var showHi = trimDecStrFixed(sp.hiAbs, p);
+    var showLo = displayPriceStr(sp.loAbs);
+    var showHi = displayPriceStr(sp.hiAbs);
     realEl.textContent = '真实价格波动 ≈ '+showLo+' – '+showHi+(sp.mode === 'pct' ? '（Mid×配置÷100）' : '（配置为绝对价）');
   }
   row.querySelectorAll('input[data-range-part]').forEach(function(inp) {
@@ -886,7 +931,7 @@ function renderDetail() {
     });
     html += '<div class="ep-compact">';
     html += '<div class="ep-line1"><b>'+esc(ep.symbol||sym)+'</b>';
-    if (benchMidStr) html += ' · Mid <span class="ep-mid">'+esc(trimDecStrFixed(benchMidStr, item.price_precision))+'</span>';
+    if (benchMidStr) html += ' · Mid <span class="ep-mid">'+esc(displayPriceStr(benchMidStr))+'</span>';
     html += ' · 步长 <code>'+esc(tickStr)+'</code> · price_precision <b>'+esc(String(item.price_precision))+'</b></div>';
     html += '<div class="ep-chips">'+chips+'</div>';
     html += '</div>';
@@ -914,8 +959,13 @@ function renderDetail() {
   html += '<div class="ratio-row">';
   html += '<span>±1% 深度占比（铺单/币安，取买卖较小值）：<span class="ratio-val" id="depthRatioVal">—</span></span>';
   html += '<label>目标参考 <input type="range" id="depthTargetPct" min="10" max="100" value="30" oninput="document.getElementById(\'depthTargetLbl\').textContent=this.value+\'%\';refreshDepthCoverageFromUI()"> <span id="depthTargetLbl">30%</span></label>';
-  html += '<span style="font-size:11px;color:var(--text3)">（竖线为覆盖条上的目标刻度；本页占比与数据库无关）</span>';
-  html += '</div></div>';
+  html += '<span style="font-size:11px;color:var(--text3)">（竖线为覆盖条上的目标刻度；与下方「深度目标占比」独立）</span>';
+  html += '</div>';
+  html += '<div class="ratio-row depth-goal-row">';
+  html += '<label>深度目标占比（铺单相对币安 ±1% USDT，买卖取小，0–100%）<input type="number" id="depthTargetGoalPct" min="0" max="100" step="1" value="30" style="width:56px;margin-left:6px" oninput="onDepthGoalPctInput()"></label>';
+  html += '<span id="depthRatioBreakdown" style="font-size:10px;color:var(--text2);flex:1;min-width:200px"></span>';
+  html += '</div>';
+  html += '<div class="depth-opt-summary" id="depthOptSummary"></div></div>';
   html += '<div class="depth-tab-pane" data-depth-pane="coverage">';
   html += '<div class="depth-coverage-hint">各档为距中间价对称带宽内累计 USDT 深度；红字为 min(买占比,卖占比)；B/S 为铺单相对币安单侧占比；万1=0.01%、万5=0.05%、千1=0.1%…</div>';
   html += '<div id="depthCoverageRows" class="depth-coverage-list"></div></div>';
@@ -957,6 +1007,7 @@ function renderDetail() {
   html += '<button type="button" class="btn btn-ghost btn-pill" onclick="loadData()">🔄 刷新</button>';
   html += '<span class="box-toolbar-hint">点击单元格编辑 · 「整行」打开完整表单</span>';
   html += '</div>';
+  html += '<div id="boxDepthOptPanel" class="box-depth-opt"></div>';
 
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
@@ -970,7 +1021,7 @@ function renderDetail() {
       if (benchMidStr && spread && spread.loAbs && spread.hiAbs) {
         pctTxt = pctBandFromAbsSpread(spread.loAbs, spread.hiAbs, benchMidStr);
       }
-      var priceLine = formatRangeDisplay(box.price_float, item.price_precision);
+      var priceLine = formatPriceRangeDisplay(box.price_float);
       html += '<tr>';
       html += '<td class="'+(isSell?'dir-sell':'dir-buy')+'">'+(isSell?'Sell':'Buy')+'</td>';
       html += '<td style="font-weight:700"><span class="editable" data-raw="'+escAttr(String(box.dom))+'" onclick="openBoxEdit('+box.box_id+',\'dom\',this)">'+box.dom+'</span></td>';
@@ -979,7 +1030,7 @@ function renderDetail() {
       html += '<td class="price-float-cell"><span class="editable" data-raw="'+escAttr(String(box.price_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(priceLine)+'</span></td>';
       html += '<td class="price-usd-cell" style="white-space:normal;max-width:200px">';
       if (spread && spread.loAbs && spread.hiAbs) {
-        html += '<span class="price-usd-range">'+esc(trimDecStrFixed(spread.loAbs, item.price_precision))+' – '+esc(trimDecStrFixed(spread.hiAbs, item.price_precision))+'</span>';
+        html += '<span class="price-usd-range">'+esc(displayPriceStr(spread.loAbs))+' – '+esc(displayPriceStr(spread.hiAbs))+'</span>';
         html += '<div class="price-real-note">'+(spread.mode === 'pct' ? 'Mid×(配置÷100)' : '配置为绝对价')+'</div>';
       } else html += '<span style="color:var(--text3)">—</span>';
       html += '</td>';
@@ -999,6 +1050,8 @@ function renderDetail() {
   html += '</div>';
 
   document.getElementById('detail').innerHTML = html;
+  restoreDepthGoalPctInput();
+  updateDepthOptimizationHints();
   initDepthPanel(item, benchMid);
 }
 
@@ -1015,6 +1068,117 @@ async function refreshEpBlock() {
 
 var _lastOurDepth = null;
 var _lastBnDepth = null;
+
+var DEPTH_GOAL_STORAGE_KEY = 'mmDepthGoalPct';
+
+function restoreDepthGoalPctInput() {
+  var el = document.getElementById('depthTargetGoalPct');
+  if (!el) return;
+  var v = sessionStorage.getItem(DEPTH_GOAL_STORAGE_KEY);
+  if (v != null && v !== '') {
+    var n = parseFloat(v);
+    if (isFinite(n)) el.value = String(Math.max(0, Math.min(100, n)));
+  }
+}
+
+function onDepthGoalPctInput() {
+  var el = document.getElementById('depthTargetGoalPct');
+  if (el) {
+    var n = parseFloat(el.value);
+    if (isFinite(n)) sessionStorage.setItem(DEPTH_GOAL_STORAGE_KEY, String(Math.max(0, Math.min(100, n))));
+  }
+  updateDepthOptimizationHints();
+}
+
+/**
+ * 根据 ±1% 深度占比与目标占比，生成文案 + 各 Box 等比调整参考（不自动写库）
+ */
+function updateDepthOptimizationHints() {
+  var goalEl = document.getElementById('depthTargetGoalPct');
+  var goal = goalEl ? parseFloat(goalEl.value) : 30;
+  if (!isFinite(goal)) goal = 30;
+  goal = Math.max(0, Math.min(100, goal));
+
+  var br = document.getElementById('depthRatioBreakdown');
+  var sum = document.getElementById('depthOptSummary');
+  var boxPanel = document.getElementById('boxDepthOptPanel');
+  var snap = window._lastDepthRatio;
+  if (br) {
+    if (snap && snap.bmid > 0 && snap.b1 && (snap.b1.bid > 0 || snap.b1.ask > 0)) {
+      var btxt = snap.rBid != null ? snap.rBid.toFixed(1) + '%' : '—';
+      var stxt = snap.rAsk != null ? snap.rAsk.toFixed(1) + '%' : '—';
+      br.textContent = '买侧 ' + btxt + ' · 卖侧 ' + stxt + ' · 币安±1%买/卖 USDT ' + formatDepthCompact(snap.b1.bid) + ' / ' + formatDepthCompact(snap.b1.ask);
+    } else {
+      br.textContent = '刷新深度后显示买卖侧明细';
+    }
+  }
+  if (!sum || !boxPanel) return;
+
+  if (!snap || !(snap.bmid > 0) || !snap.b1) {
+    sum.innerHTML = '<span class="depth-opt-muted">暂无币安深度或中间价，无法计算优化系数。</span>';
+    boxPanel.innerHTML = '';
+    return;
+  }
+
+  var rMin = snap.rMin;
+  var k = null;
+  if (rMin != null && rMin > 1e-6) {
+    k = goal / rMin;
+  }
+
+  var lines = [];
+  if (rMin == null) {
+    lines.push('当前无法得到较小侧占比（缺铺单或币安单侧深度）。');
+  } else if (rMin <= 1e-6) {
+    lines.push('铺单在 ±1% 带宽内相对币安极小或为 0；目标 ' + goal + '%。');
+    var bnWeak = Math.min(snap.b1.bid, snap.b1.ask);
+    if (bnWeak > 0) {
+      var need = (goal / 100) * bnWeak;
+      lines.push('初始化量级参考（按较弱侧 USDT）：铺单该侧累计约 ≥ ' + formatDepthCompact(need) + '（粗算，需结合多档 Box 拆分）。');
+    }
+  } else {
+    lines.push('当前较小侧占比约 <b>' + rMin.toFixed(1) + '%</b>，目标 <b>' + goal + '%</b>。');
+    if (goal > rMin + 0.05) {
+      lines.push('需<strong>加厚</strong>：量/笔数可按系数 <b>k ≈ ' + k.toFixed(3) + '</b>（= 目标÷当前）等比放大 <code>number_float</code>、<code>change_number_float</code>，<code>trust_num</code> / <code>change_trust_num</code> 建议取整（≥1）。');
+    } else if (goal + 0.05 < rMin) {
+      lines.push('已<strong>高于</strong>目标，可<strong>缩量</strong>：同上字段按 <b>k ≈ ' + k.toFixed(3) + '</b> 等比缩小。');
+    } else {
+      lines.push('与目标接近，可微调或维持。');
+    }
+    if (k != null && k > 20) {
+      lines.push('<span class="depth-opt-warn">单次 k&gt;20 风险高，建议分多轮调整并观察盘口。</span>');
+    }
+  }
+  sum.innerHTML = '<div class="depth-opt-summary-inner">' + lines.join(' ') + '</div>';
+
+  var boxes = D.boxes[curPid] || [];
+  if (!boxes.length) {
+    boxPanel.innerHTML = '';
+    return;
+  }
+  if (k == null || !isFinite(k) || k <= 0) {
+    boxPanel.innerHTML = '<div class="box-depth-opt-inner depth-opt-muted">有 Box 但无法计算 k 时，请先刷新深度或降低目标。</div>';
+    return;
+  }
+
+  var tbl = '<div class="box-depth-opt-hd">📐 Box 等比调整参考（k=' + esc(k.toFixed(4)) + '，复制到「整行」编辑；变动单用于动态撤换，与固量逻辑相同为粗算）</div>';
+  tbl += '<table class="box-depth-opt-tbl"><thead><tr><th>层</th><th>向</th><th>固量 number_float</th><th>→ 建议</th><th>变量 change_number_float</th><th>→ 建议</th><th>委笔 / 变笔</th><th>→ 建议</th></tr></thead><tbody>';
+  boxes.forEach(function(box) {
+    var isSell = (box.direction == -1 || box.direction == '-1');
+    var dir = isSell ? '卖' : '买';
+    var nf = scaleNumericRangeStr(box.number_float, k);
+    var cf = scaleNumericRangeStr(box.change_number_float, k);
+    var tn = scaleTrustIntStr(box.trust_num, k);
+    var ctn = scaleTrustIntStr(box.change_trust_num, k);
+    tbl += '<tr><td>' + esc(String(box.dom)) + '</td><td>' + dir + '</td>';
+    tbl += '<td class="mono">' + esc(String(box.number_float || '—')) + '</td><td class="mono sug">' + esc(nf || '—') + '</td>';
+    tbl += '<td class="mono">' + esc(String(box.change_number_float || '—')) + '</td><td class="mono sug">' + esc(cf || '—') + '</td>';
+    tbl += '<td class="mono">' + esc(String(box.trust_num || '—')) + '/' + esc(String(box.change_trust_num || '—')) + '</td>';
+    tbl += '<td class="mono sug">' + esc(tn || '—') + '/' + esc(ctn || '—') + '</td></tr>';
+  });
+  tbl += '</tbody></table>';
+  boxPanel.innerHTML = tbl;
+}
 
 async function refreshDepthNow() {
   var item = getItem(curPid);
@@ -1035,6 +1199,10 @@ async function refreshDepthNow() {
     var bnJ = await fetch(BN_PROXY + encodeURIComponent(bnSym)).then(function(r){return r.json();});
     var bmid = mid;
     var rv = document.getElementById('depthRatioVal');
+    var o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
+    var b1 = { bid: 0, ask: 0 };
+    var rBid = null, rAsk = null, rMin = null;
+
     if (bnJ && bnJ.bids && bnJ.asks) {
       _lastBnDepth = bnJ;
       bnBids = bnJ.bids;
@@ -1043,11 +1211,11 @@ async function refreshDepthNow() {
         bmid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
       }
       renderDepthBars('depthBnBars', bnBids, bnAsks, 28);
-      var o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
-      var b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid);
-      var rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
-      var rAsk = b1.ask > 0 ? o1.ask / b1.ask * 100 : null;
-      var rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
+      o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
+      b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid);
+      rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
+      rAsk = b1.ask > 0 ? o1.ask / b1.ask * 100 : null;
+      rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
       if (rv) rv.textContent = rMin != null ? rMin.toFixed(1) + '%' : '—（缺数据）';
     } else {
       var elBn = document.getElementById('depthBnBars');
@@ -1056,8 +1224,27 @@ async function refreshDepthNow() {
       if (_lastBnDepth && _lastBnDepth.bids && _lastBnDepth.asks) {
         bnBids = _lastBnDepth.bids;
         bnAsks = _lastBnDepth.asks;
+        if (!bmid && bnBids.length && bnAsks.length) {
+          bmid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
+        }
+        o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
+        b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid);
+        rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
+        rAsk = b1.ask > 0 ? o1.ask / b1.ask * 100 : null;
+        rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
+        if (rv && rMin != null) rv.textContent = rMin.toFixed(1) + '%（缓存币安）';
       }
     }
+
+    window._lastDepthRatio = {
+      rBid: rBid,
+      rAsk: rAsk,
+      rMin: rMin,
+      o1: o1,
+      b1: b1,
+      bmid: bmid
+    };
+
     window._depthLastMid = bmid;
     window._depthLastOurBids = our.bids;
     window._depthLastOurAsks = our.asks;
@@ -1065,6 +1252,7 @@ async function refreshDepthNow() {
     window._depthLastBnAsks = bnAsks;
     renderDepthCoverageRows(bmid, our.bids, our.asks, bnBids, bnAsks);
     renderAutonomousDepthChart(bmid, our.bids, our.asks);
+    updateDepthOptimizationHints();
   } catch(e) {
     toast('深度加载失败: '+e.message);
   }
