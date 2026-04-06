@@ -25,6 +25,10 @@ if (isset($_GET['proxy']) && $_GET['proxy'] === 'depth' && isset($_GET['symbol_i
     exit;
 }
 
+/*
+ * price_float 等若用 MySQL FLOAT/DOUBLE，写入即丢精度。请使用 VARCHAR(足够长) 或 DECIMAL(38,18)。
+ * 例：ALTER TABLE spot_market_making_box MODIFY price_float VARCHAR(128) NOT NULL DEFAULT '';
+ */
 function getMMPdo(): PDO {
     $file = __DIR__ . '/acl.json';
     if (!file_exists($file)) {
@@ -65,7 +69,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
             $field = preg_replace('/[^a-z0-9_]/i', '', $_POST['field']);
             $value = $_POST['value'];
             $stmt = $pdo->prepare("UPDATE spot_market_making_list SET `{$field}` = :val WHERE pid = :pid");
-            $stmt->execute([':val' => $value, ':pid' => $pid]);
+            $stmt->bindValue(':val', is_scalar($value) ? (string)$value : '', PDO::PARAM_STR);
+            $stmt->bindValue(':pid', $pid, PDO::PARAM_INT);
+            $stmt->execute();
             echo json_encode(['ok' => true, 'affected' => $stmt->rowCount()]);
             exit;
         }
@@ -78,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
                 'trading_gap', 'contract_ratio', 'is_knock', 'knock_data', 'not_hedge_number',
                 'paving_ratio', 'price_step', 'price_precision', 'number_precision',
             ];
-            $fields = json_decode($_POST['fields'] ?? '{}', true);
+            $fields = json_decode($_POST['fields'] ?? '{}', true, 512, JSON_BIGINT_AS_STRING);
             if (!is_array($fields)) {
                 echo json_encode(['ok' => false, 'error' => 'fields 须为 JSON 对象']);
                 exit;
@@ -89,7 +95,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
                     continue;
                 }
                 $stmt = $pdo->prepare("UPDATE spot_market_making_list SET `{$k}` = :val WHERE pid = :pid");
-                $stmt->execute([':val' => $val, ':pid' => $pid]);
+                $stmt->bindValue(':val', is_scalar($val) ? (string)$val : '', PDO::PARAM_STR);
+                $stmt->bindValue(':pid', $pid, PDO::PARAM_INT);
+                $stmt->execute();
             }
             echo json_encode(['ok' => true]);
             exit;
@@ -100,7 +108,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
             $field = preg_replace('/[^a-z0-9_]/i', '', $_POST['field']);
             $value = $_POST['value'];
             $stmt = $pdo->prepare("UPDATE spot_market_making_box SET `{$field}` = :val WHERE box_id = :bid");
-            $stmt->execute([':val' => $value, ':bid' => $boxId]);
+            $stmt->bindValue(':val', is_scalar($value) ? (string)$value : '', PDO::PARAM_STR);
+            $stmt->bindValue(':bid', $boxId, PDO::PARAM_INT);
+            $stmt->execute();
             echo json_encode(['ok' => true, 'affected' => $stmt->rowCount()]);
             exit;
         }
@@ -108,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
         if ($action === 'update_box_row') {
             $boxId = (int)$_POST['box_id'];
             $allowed = ['direction', 'dom', 'trust_num', 'price_float', 'number_float', 'change_trust_num', 'change_number_float', 'change_survival_time', 'status'];
-            $fields = json_decode($_POST['fields'] ?? '{}', true);
+            $fields = json_decode($_POST['fields'] ?? '{}', true, 512, JSON_BIGINT_AS_STRING);
             if (!is_array($fields)) {
                 echo json_encode(['ok' => false, 'error' => 'fields 须为 JSON 对象']);
                 exit;
@@ -119,7 +129,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
                     continue;
                 }
                 $stmt = $pdo->prepare("UPDATE spot_market_making_box SET `{$k}` = :val WHERE box_id = :bid");
-                $stmt->execute([':val' => $val, ':bid' => $boxId]);
+                $stmt->bindValue(':val', is_scalar($val) ? (string)$val : '', PDO::PARAM_STR);
+                $stmt->bindValue(':bid', $boxId, PDO::PARAM_INT);
+                $stmt->execute();
             }
             echo json_encode(['ok' => true]);
             exit;
@@ -152,7 +164,7 @@ html,body{
   background:linear-gradient(165deg,#dbeafe 0%,#e0e7ef 22%,#eef2f7 55%,#e8edf4 100%);
   color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
-  font-size:14px;
+  font-size:13px;
   min-height:100vh
 }
 
@@ -163,7 +175,7 @@ html,body{
 .tab-nav a.active{color:var(--blue);border-color:var(--blue)}
 .tab-nav a:hover{color:var(--text)}
 
-.page{max-width:1400px;margin:0 auto;padding:20px 16px 80px}
+.page{max-width:1400px;margin:0 auto;padding:12px 12px 48px}
 
 /* 主布局：左侧列表 + 右侧详情 */
 .main-layout{display:flex;gap:16px;min-height:calc(100vh - 120px)}
@@ -202,9 +214,9 @@ html,body{
 .detail-pane{flex:1;min-width:0}
 
 /* 工具栏 */
-.toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
-.toolbar-title{font-size:16px;font-weight:700;color:var(--text);flex:1}
-.btn{padding:7px 16px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:600;transition:.15s}
+.toolbar{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.toolbar-title{font-size:14px;font-weight:700;color:var(--text);flex:1}
+.btn{padding:5px 12px;border-radius:6px;border:none;cursor:pointer;font-size:12px;font-weight:600;transition:.15s}
 .btn-primary{background:var(--blue);color:#fff}.btn-primary:hover{background:#1d4ed8}
 .btn-ghost{background:var(--bg2);border:1px solid var(--border);color:var(--text2)}.btn-ghost:hover{color:var(--text);background:var(--bg3)}
 
@@ -216,10 +228,10 @@ html,body{
 }
 
 /* 策略信息头 */
-.info-bar{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin-bottom:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;box-shadow:var(--card-shadow)}
-.info-sym{font-size:22px;font-weight:800;color:var(--text)}
-.info-sid{font-size:12px;color:var(--text3)}
-.info-tag{padding:4px 12px;border-radius:6px;font-size:12px;font-weight:700}
+.info-bar{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;box-shadow:var(--card-shadow)}
+.info-sym{font-size:16px;font-weight:800;color:var(--text)}
+.info-sid{font-size:10px;color:var(--text3)}
+.info-tag{padding:2px 8px;border-radius:5px;font-size:10px;font-weight:700}
 .info-tag-on{background:var(--green-bg);color:var(--green)}
 .info-tag-off{background:var(--red-bg);color:var(--red)}
 .info-tag-hedge{background:var(--blue-bg);color:var(--blue)}
@@ -228,39 +240,43 @@ html,body{
 .info-switch{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2)}
 
 /* 策略参数（仪表盘式：徽章 + 快切 + 统一编辑） */
-.params-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;margin-bottom:14px;overflow:hidden;box-shadow:var(--card-shadow)}
-.params-toolbar{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px 20px;padding:14px 16px;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,#f8fafc,var(--bg2))}
-.params-brand{flex:1;min-width:220px}
-.params-title{display:block;font-size:13px;font-weight:800;color:var(--text);letter-spacing:.02em;margin-bottom:8px}
-.metric-row{display:flex;flex-wrap:wrap;gap:8px}
-.metric-badge{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(180deg,#eff6ff,#e0f2fe);border:1px solid #bae6fd;border-radius:10px;padding:5px 12px;font-size:12px;box-shadow:0 1px 2px rgba(14,165,233,.08)}
-.metric-badge .mb-k{color:#0369a1;font-weight:700;font-size:10px;letter-spacing:.06em;text-transform:uppercase}
-.metric-badge .mb-v{color:#0c4a6e;font-weight:700;font-variant-numeric:tabular-nums;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.params-quick-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
-.quick-tog{display:inline-flex;align-items:center;gap:8px;background:var(--bg3);padding:8px 14px;border-radius:12px;border:1px solid var(--border2);box-shadow:0 1px 2px rgba(15,23,42,.04)}
-.quick-lbl{font-size:12px;color:var(--text2);font-weight:700;white-space:nowrap}
-.btn-pill{border-radius:999px;padding:8px 18px;font-size:12px;font-weight:700}
-.params-foot{font-size:11px;color:var(--text3);padding:10px 16px 12px;margin:0;line-height:1.45;background:#f8fafc;border-top:1px solid var(--border2)}
+.params-card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden;box-shadow:var(--card-shadow)}
+.params-toolbar{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 12px;padding:8px 10px;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,#f8fafc,var(--bg2))}
+.params-brand{flex:1;min-width:200px}
+.params-title{display:block;font-size:11px;font-weight:800;color:var(--text);letter-spacing:.02em;margin-bottom:5px}
+.metric-row{display:flex;flex-wrap:wrap;gap:5px}
+.metric-badge{display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#eff6ff,#e0f2fe);border:1px solid #bae6fd;border-radius:6px;padding:3px 8px;font-size:10px;box-shadow:0 1px 2px rgba(14,165,233,.08)}
+.metric-badge .mb-k{color:#0369a1;font-weight:700;font-size:8px;letter-spacing:.05em;text-transform:uppercase}
+.metric-badge .mb-v{color:#0c4a6e;font-weight:700;font-variant-numeric:tabular-nums;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.params-quick-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.quick-tog{display:inline-flex;align-items:center;gap:5px;background:var(--bg3);padding:4px 10px;border-radius:8px;border:1px solid var(--border2)}
+.quick-lbl{font-size:10px;color:var(--text2);font-weight:700;white-space:nowrap}
+.btn-pill{border-radius:999px;padding:5px 12px;font-size:11px;font-weight:700}
+.params-foot{font-size:9px;color:var(--text3);padding:6px 10px 8px;margin:0;line-height:1.35;background:#f8fafc;border-top:1px solid var(--border2)}
 
-/* Box 表格（参考交易台：轻分割、圆角工具条） */
-.box-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:var(--card-shadow)}
-.box-title{font-size:12px;font-weight:800;color:var(--text);letter-spacing:.04em;text-transform:uppercase;padding:12px 16px 8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,#f8fafc,var(--bg2))}
-.box-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 16px 12px;border-bottom:1px solid var(--border2);background:var(--bg2)}
-.box-toolbar-hint{font-size:11px;color:var(--text3);margin-left:auto}
-.box-count{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700}
+/* Box 表格：紧凑行高与字号，减少一屏内滚动 */
+.box-card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:var(--card-shadow);margin-bottom:8px}
+.box-title{font-size:10px;font-weight:800;color:var(--text);letter-spacing:.03em;text-transform:uppercase;padding:5px 10px 4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,#f8fafc,var(--bg2))}
+.box-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 10px 5px;border-bottom:1px solid var(--border2);background:var(--bg2)}
+.box-toolbar-hint{font-size:9px;color:var(--text3);margin-left:auto;line-height:1.2}
+.box-count{padding:1px 6px;border-radius:8px;font-size:9px;font-weight:700}
 .box-count-sell{background:var(--red-bg);color:var(--red)}
 .box-count-buy{background:var(--green-bg);color:var(--green)}
 
-.box-tbl{width:100%;border-collapse:collapse;font-size:12px}
-.box-tbl thead th{padding:10px 12px;text-align:left;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--text3);background:transparent;border-bottom:2px solid var(--border2);white-space:nowrap}
+.box-tbl{width:100%;border-collapse:collapse;font-size:10px;line-height:1.25}
+.box-tbl thead th{padding:3px 5px;text-align:left;font-size:8px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;color:var(--text3);background:transparent;border-bottom:1px solid var(--border2);white-space:nowrap}
 .box-tbl tbody tr{transition:background .12s}
 .box-tbl tbody tr:hover{background:#f8fafc}
-.box-tbl tbody td{padding:10px 12px;font-variant-numeric:tabular-nums;white-space:nowrap;border-bottom:1px solid #f1f5f9}
+.box-tbl tbody td{padding:3px 5px;font-variant-numeric:tabular-nums;border-bottom:1px solid #f1f5f9;vertical-align:middle}
 .box-tbl tbody tr:last-child td{border-bottom:none}
-.dir-buy{color:var(--green);font-weight:700}
-.dir-sell{color:var(--red);font-weight:700}
-.editable{cursor:pointer;border-bottom:1px dashed var(--border);padding-bottom:1px;display:inline-block}
+.box-tbl .sw{width:30px;height:17px}
+.box-tbl .sw .sl:before{width:13px;height:13px}
+.box-tbl .sw input:checked+.sl:before{transform:translateX(13px)}
+.dir-buy{color:var(--green);font-weight:700;font-size:10px}
+.dir-sell{color:var(--red);font-weight:700;font-size:10px}
+.editable{cursor:pointer;border-bottom:1px dashed var(--border);padding-bottom:0;display:inline;font-size:10px}
 .editable:hover{color:var(--blue);border-color:var(--blue)}
+.box-tbl .btn-icon{padding:2px 5px;font-size:9px;border-radius:4px}
 
 /* 开关 */
 .sw{position:relative;width:36px;height:20px;display:inline-block;vertical-align:middle;cursor:pointer}
@@ -304,35 +320,35 @@ html,body{
 .btn-icon:hover{color:var(--blue);border-color:var(--blue)}
 
 /* 对标价 + 深度 */
-.market-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;margin-bottom:14px;overflow:hidden;box-shadow:var(--card-shadow)}
-.market-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--border2)}
-.market-head h4{font-size:13px;font-weight:700;color:var(--text3);letter-spacing:.4px;text-transform:uppercase;margin:0}
+.market-card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden;box-shadow:var(--card-shadow)}
+.market-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--border2)}
+.market-head h4{font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.3px;text-transform:uppercase;margin:0}
 .ep-table{width:100%;font-size:12px;border-collapse:collapse}
 .ep-table th,.ep-table td{padding:6px 10px;text-align:left;border-bottom:1px solid var(--border2)}
 .ep-table th{color:var(--text3);font-size:10px;text-transform:uppercase}
 .ep-mid{font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums}
 .pct-hint{font-size:11px;color:var(--text3);margin-top:6px;line-height:1.5}
-.ep-compact{padding:10px 14px 12px;font-size:12px}
-.ep-line1{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:8px}
-.ep-line1 code{font-size:11px;background:var(--bg3);padding:2px 6px;border-radius:4px}
-.ep-chips{display:flex;flex-wrap:wrap;gap:6px}
-.ep-chip{display:inline-flex;align-items:center;gap:4px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:4px 8px;font-size:11px;font-weight:600}
+.ep-compact{padding:6px 10px 8px;font-size:10px}
+.ep-line1{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:5px}
+.ep-line1 code{font-size:9px;background:var(--bg3);padding:1px 4px;border-radius:3px}
+.ep-chips{display:flex;flex-wrap:wrap;gap:4px}
+.ep-chip{display:inline-flex;align-items:center;gap:3px;background:var(--bg3);border:1px solid var(--border2);border-radius:5px;padding:2px 6px;font-size:9px;font-weight:600}
 .ep-chip .ep-a{color:var(--red);font-variant-numeric:tabular-nums}
 .ep-chip .ep-b{color:var(--green);font-variant-numeric:tabular-nums}
-.trust-ticks-cell{vertical-align:top}
-.trust-ticks-cell .ticks-n{display:block;font-size:10px;color:var(--purple);font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
-.price-real-note{font-size:10px;color:var(--text3);margin-top:4px;font-weight:500}
+.trust-ticks-cell{vertical-align:top;line-height:1.2}
+.trust-ticks-cell .ticks-n{display:block;font-size:8px;color:var(--purple);font-weight:800;margin-top:1px;font-variant-numeric:tabular-nums}
+.price-real-note{font-size:8px;color:var(--text3);margin-top:2px;font-weight:500;line-height:1.2}
 
-.depth-compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 16px 16px}
+.depth-compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 10px 10px}
 @media(max-width:900px){.depth-compare{grid-template-columns:1fr}}
-.depth-panel{background:var(--bg3);border:1px solid var(--border2);border-radius:10px;padding:10px;min-height:180px}
-.depth-panel h5{margin:0 0 8px;font-size:11px;color:var(--text3);text-transform:uppercase}
-.depth-chart{position:relative;height:140px;display:flex;align-items:flex-end;gap:2px}
+.depth-panel{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:6px;min-height:120px}
+.depth-panel h5{margin:0 0 4px;font-size:9px;color:var(--text3);text-transform:uppercase}
+.depth-chart{position:relative;height:96px;display:flex;align-items:flex-end;gap:1px}
 .depth-bar{flex:1;min-width:2px;border-radius:2px 2px 0 0;transition:height .2s}
 .depth-bar.bid{background:linear-gradient(180deg,#34d399,var(--green))}
 .depth-bar.ask{background:linear-gradient(180deg,#f87171,var(--red))}
-.depth-legend{font-size:10px;color:var(--text3);margin-top:6px}
-.ratio-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;background:var(--bg4);border-top:1px solid var(--border2)}
+.depth-legend{font-size:8px;color:var(--text3);margin-top:3px}
+.ratio-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 10px;background:var(--bg4);border-top:1px solid var(--border2);font-size:10px}
 .ratio-row label{font-size:12px;color:var(--text2)}
 .ratio-row input[type=range]{width:160px;accent-color:var(--blue)}
 .ratio-val{font-weight:800;font-variant-numeric:tabular-nums;color:var(--yellow)}
@@ -341,9 +357,9 @@ html,body{
 .ws-dot.err{background:var(--red)}
 
 .knock-json{font-size:10px;font-family:ui-monospace,monospace;background:var(--bg3);padding:6px 8px;border-radius:6px;max-height:72px;overflow:auto;white-space:pre-wrap;word-break:break-all;cursor:pointer;border:1px dashed var(--border)}
-.price-float-cell{vertical-align:top;max-width:140px;white-space:normal!important}
-.price-usd-cell{vertical-align:top}
-.price-usd-range{color:var(--blue);font-weight:800;font-variant-numeric:tabular-nums;font-size:12px}
+.price-float-cell{vertical-align:top;max-width:118px;white-space:normal!important;font-size:10px;line-height:1.2}
+.price-usd-cell{vertical-align:top;font-size:10px;line-height:1.2;max-width:160px}
+.price-usd-range{color:var(--blue);font-weight:800;font-variant-numeric:tabular-nums;font-size:10px}
 .th-help{cursor:help;border-bottom:1px dotted var(--text3)}
 .knock-json:hover{border-color:var(--blue)}
 
@@ -681,6 +697,7 @@ function countGridStepsDec(loStr, hiStr, pricePrec) {
   return Number(n);
 }
 
+/** 仅用于界面展示：截断到 maxFrac 位后去掉小数尾部多余 0（0.0001200 → 0.00012；1.200 → 1.2） */
 function trimDecStrFixed(s, maxFrac) {
   maxFrac = Math.min(18, Math.max(0, parseInt(maxFrac, 10) || 8));
   s = String(s || '').trim();
@@ -691,12 +708,23 @@ function trimDecStrFixed(s, maxFrac) {
   return fr ? ip + '.' + fr : ip;
 }
 
-function roundDecPairToField(field, loStr, hiStr, pricePrecision) {
+/** 入库：只限制最多 maxFrac 位小数，保留中间与末尾的 0（不在此处做展示用去尾零） */
+function capDecimalStrForStorage(s, maxFrac) {
+  maxFrac = Math.min(18, Math.max(0, parseInt(maxFrac, 10) || 18));
+  s = String(s || '').trim();
+  if (!s) return '';
+  var parts = s.split('.');
+  var ip = (parts[0] || '0').replace(/^0+(?=\d)/, '') || '0';
+  var fr = (parts[1] || '').replace(/[^0-9]/g, '').slice(0, maxFrac);
+  return fr.length > 0 ? ip + '.' + fr : ip;
+}
+
+function joinRangeForStorage(field, loStr, hiStr, pricePrecision) {
   var p = parseInt(pricePrecision, 10);
   if (isNaN(p) || p < 0) p = 8;
   p = Math.min(18, p);
   var useP = (field === 'price_float') ? p : Math.min(18, 8);
-  return trimDecStrFixed(loStr, useP) + '-' + trimDecStrFixed(hiStr, useP);
+  return capDecimalStrForStorage(loStr, useP) + '-' + capDecimalStrForStorage(hiStr, useP);
 }
 
 function usePercentPriceFloat(loNum, hiNum, midNum) {
@@ -808,7 +836,7 @@ function normalizeRangeFieldValue(field, val, pricePrecision) {
   if (!ps.lo || !ps.hi) return String(val == null ? '' : val).trim();
   var lo = ps.lo, hi = ps.hi;
   if (cmpDecimalStrings(lo, hi) > 0) { var t2 = lo; lo = hi; hi = t2; }
-  return roundDecPairToField(field, lo, hi, pricePrecision);
+  return joinRangeForStorage(field, lo, hi, pricePrecision);
 }
 
 /** Box 弹窗：需左右拆分的区间字段（direction / dom / status 不拆） */
@@ -1493,6 +1521,10 @@ async function saveBoxForm() {
     var k = inp.getAttribute('data-field');
     if (!k) return;
     fields[k] = inp.value;
+  });
+
+  ['price_float', 'number_float', 'change_number_float', 'change_survival_time'].forEach(function(k) {
+    if (Object.prototype.hasOwnProperty.call(fields, k) && fields[k] != null) fields[k] = String(fields[k]);
   });
 
   var fd = new FormData();
