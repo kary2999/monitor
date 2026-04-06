@@ -126,6 +126,11 @@ html,body{
 
 .box-tbl{width:100%;border-collapse:collapse;font-size:10px;line-height:1.25}
 .box-tbl thead th{padding:3px 5px;text-align:left;font-size:8px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;color:var(--text3);background:transparent;border-bottom:1px solid var(--border2);white-space:nowrap}
+.box-tbl thead th .th-sub{display:block;font-size:7px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--text3);margin-top:2px;line-height:1.2;white-space:normal}
+.price-stack-cell{vertical-align:top;max-width:140px}
+.price-stack-row{margin-bottom:3px}
+.price-stack-real{padding-top:2px;border-top:1px dashed var(--border2)}
+.price-stack-real .price-usd-range{font-size:9px}
 .box-tbl tbody tr{transition:background .12s}
 .box-tbl tbody tr:hover{background:#f8fafc}
 .box-tbl tbody td{padding:3px 5px;font-variant-numeric:tabular-nums;border-bottom:1px solid #f1f5f9;vertical-align:middle}

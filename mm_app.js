@@ -97,6 +97,23 @@ function getBoxById(boxId) {
   return null;
 }
 
+/** 同层买卖相邻：先按 dom 升序，再买(1)在前、卖(-1)在后 */
+function sortBoxesForDisplay(boxes) {
+  return (boxes || []).slice().sort(function(a, b) {
+    var da = parseInt(String(a.dom), 10);
+    var db = parseInt(String(b.dom), 10);
+    if (isNaN(da)) da = 0;
+    if (isNaN(db)) db = 0;
+    if (da !== db) return da - db;
+    var ba = parseInt(String(a.direction), 10);
+    var bb = parseInt(String(b.direction), 10);
+    if (ba === bb) return 0;
+    if (ba === 1) return -1;
+    if (bb === 1) return 1;
+    return ba - bb;
+  });
+}
+
 async function loadData() {
   stopDepthLive();
   try {
@@ -430,18 +447,42 @@ function parseNumericRange(raw) {
   return { lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
 }
 
-function formatQtyRangePair(lo, hi) {
-  function f(n) {
-    if (!isFinite(n)) return '';
-    return trimDecStrFixed(String(n), 12);
-  }
-  return f(lo) + '-' + f(hi);
+function clampNumberPrecision(qp) {
+  var p = parseInt(qp, 10);
+  if (isNaN(p) || p < 0) p = 8;
+  return Math.min(18, p);
 }
 
-function scaleNumericRangeStr(raw, k) {
+function roundToQtyPrecision(n, numberPrecision) {
+  var p = clampNumberPrecision(numberPrecision);
+  if (!isFinite(n)) return NaN;
+  var f = Math.pow(10, p);
+  return Math.round(n * f) / f;
+}
+
+/** 数量展示：按 number_precision 四舍五入后去尾零 */
+function formatQtyAtPrecision(n, numberPrecision) {
+  var p = clampNumberPrecision(numberPrecision);
+  var r = roundToQtyPrecision(n, p);
+  if (!isFinite(r)) return '';
+  var s = r.toFixed(p);
+  if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
+  return s;
+}
+
+function formatQtyRangeAtPrecision(lo, hi, numberPrecision) {
+  return formatQtyAtPrecision(lo, numberPrecision) + '-' + formatQtyAtPrecision(hi, numberPrecision);
+}
+
+/** 等比缩放后按策略 number_precision 量化（固量/变量建议） */
+function scaleQtyRangeStr(raw, k, numberPrecision) {
   var r = parseNumericRange(raw);
   if (!r || !(k > 0) || !isFinite(k)) return null;
-  return formatQtyRangePair(r.lo * k, r.hi * k);
+  var lo = roundToQtyPrecision(r.lo * k, numberPrecision);
+  var hi = roundToQtyPrecision(r.hi * k, numberPrecision);
+  if (!isFinite(lo) || !isFinite(hi)) return null;
+  if (lo > hi) { var t = lo; lo = hi; hi = t; }
+  return formatQtyRangeAtPrecision(lo, hi, numberPrecision);
 }
 
 function scaleTrustIntStr(raw, k) {
@@ -1009,11 +1050,14 @@ function renderDetail() {
   html += '</div>';
   html += '<div id="boxDepthOptPanel" class="box-depth-opt"></div>';
 
+  var pricePrecUi = clampNumberPrecision(item.price_precision);
+  var boxesOrdered = sortBoxesForDisplay(boxes);
+
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
-    html += '<th>方向</th><th>层</th><th>委笔数 / 档位数</th><th>价格区间</th><th>真实波动价</th><th>相对 Mid%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th>操作</th>';
+    html += '<th>方向</th><th>层</th><th>委笔数 / 档位数</th><th>价格区间<br><span class="th-sub">真实波动价（精度'+esc(String(pricePrecUi))+'）</span></th><th>相对 Mid%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th>操作</th>';
     html += '</tr></thead><tbody>';
-    boxes.forEach(function(box) {
+    boxesOrdered.forEach(function(box) {
       var isSell = (box.direction==-1||box.direction=='-1');
       var spread = realAbsoluteSpreadFromPriceFloat(box.price_float, benchMidStr);
       var ticks = countPriceGridStepsForBox(box.price_float, item.price_precision, benchMidStr);
@@ -1027,12 +1071,14 @@ function renderDetail() {
       html += '<td style="font-weight:700"><span class="editable" data-raw="'+escAttr(String(box.dom))+'" onclick="openBoxEdit('+box.box_id+',\'dom\',this)">'+box.dom+'</span></td>';
       html += '<td class="trust-ticks-cell"><span class="editable" data-raw="'+escAttr(String(box.trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+box.trust_num+'</span>';
       html += '<span class="ticks-n" title="步长 '+esc(tickStr)+'">'+(ticks!=null?ticks+' 档':'—')+'</span></td>';
-      html += '<td class="price-float-cell"><span class="editable" data-raw="'+escAttr(String(box.price_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(priceLine)+'</span></td>';
-      html += '<td class="price-usd-cell" style="white-space:normal;max-width:200px">';
+      html += '<td class="price-float-cell price-stack-cell">';
+      html += '<div class="price-stack-row"><span class="editable" data-raw="'+escAttr(String(box.price_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(priceLine)+'</span></div>';
       if (spread && spread.loAbs && spread.hiAbs) {
-        html += '<span class="price-usd-range">'+esc(displayPriceStr(spread.loAbs))+' – '+esc(displayPriceStr(spread.hiAbs))+'</span>';
-        html += '<div class="price-real-note">'+(spread.mode === 'pct' ? 'Mid×(配置÷100)' : '配置为绝对价')+'</div>';
-      } else html += '<span style="color:var(--text3)">—</span>';
+        html += '<div class="price-stack-real"><span class="price-usd-range">'+esc(trimDecStrFixed(String(spread.loAbs), pricePrecUi))+' – '+esc(trimDecStrFixed(String(spread.hiAbs), pricePrecUi))+'</span>';
+        html += '<div class="price-real-note">'+(spread.mode === 'pct' ? 'Mid×(配置÷100)' : '配置为绝对价')+'</div></div>';
+      } else {
+        html += '<div class="price-stack-real"><span style="color:var(--text3)">—</span></div>';
+      }
       html += '</td>';
       html += '<td style="font-size:11px;color:var(--text2)">'+esc(pctTxt||'—')+'</td>';
       html += '<td><span class="editable" data-raw="'+escAttr(String(box.number_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'number_float\',this)">'+esc(box.number_float)+'</span></td>';
@@ -1161,13 +1207,16 @@ function updateDepthOptimizationHints() {
     return;
   }
 
-  var tbl = '<div class="box-depth-opt-hd">📐 Box 等比调整参考（k=' + esc(k.toFixed(4)) + '，复制到「整行」编辑；变动单用于动态撤换，与固量逻辑相同为粗算）</div>';
+  var st = getItem(curPid);
+  var numPrec = st && st.number_precision != null ? st.number_precision : 8;
+
+  var tbl = '<div class="box-depth-opt-hd">📐 Box 等比调整参考（k=' + esc(k.toFixed(4)) + '）· 固量/变量建议已按 <b>number_precision=' + esc(String(clampNumberPrecision(numPrec))) + '</b> 量化；复制到「整行」编辑。场景：一单一档，全对委托常约 400～850 笔；除首档外价格区间多作抗深度，表内为粗算。</div>';
   tbl += '<table class="box-depth-opt-tbl"><thead><tr><th>层</th><th>向</th><th>固量 number_float</th><th>→ 建议</th><th>变量 change_number_float</th><th>→ 建议</th><th>委笔 / 变笔</th><th>→ 建议</th></tr></thead><tbody>';
-  boxes.forEach(function(box) {
+  sortBoxesForDisplay(boxes).forEach(function(box) {
     var isSell = (box.direction == -1 || box.direction == '-1');
     var dir = isSell ? '卖' : '买';
-    var nf = scaleNumericRangeStr(box.number_float, k);
-    var cf = scaleNumericRangeStr(box.change_number_float, k);
+    var nf = scaleQtyRangeStr(box.number_float, k, numPrec);
+    var cf = scaleQtyRangeStr(box.change_number_float, k, numPrec);
     var tn = scaleTrustIntStr(box.trust_num, k);
     var ctn = scaleTrustIntStr(box.change_trust_num, k);
     tbl += '<tr><td>' + esc(String(box.dom)) + '</td><td>' + dir + '</td>';
