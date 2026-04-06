@@ -719,11 +719,14 @@ function capDecimalStrForStorage(s, maxFrac) {
   return fr.length > 0 ? ip + '.' + fr : ip;
 }
 
+/**
+ * 入库合并区间：两端各最多 18 位小数。
+ * 策略的 price_precision 只用于界面展示与档位步长，不得在上传前按它截断用户输入。
+ */
 function joinRangeForStorage(field, loStr, hiStr, pricePrecision) {
-  var p = parseInt(pricePrecision, 10);
-  if (isNaN(p) || p < 0) p = 8;
-  p = Math.min(18, p);
-  var useP = (field === 'price_float') ? p : Math.min(18, 8);
+  void field;
+  void pricePrecision;
+  var useP = 18;
   return capDecimalStrForStorage(loStr, useP) + '-' + capDecimalStrForStorage(hiStr, useP);
 }
 
@@ -1288,7 +1291,7 @@ function openBoxEdit(boxId, field, el) {
   document.getElementById('editTextarea').classList.remove('show');
   var raw = el && el.getAttribute ? el.getAttribute('data-raw') : null;
   var cur = raw !== null ? raw : String(el.textContent||'').trim();
-  if (field === 'price_float' || field === 'number_float' || field === 'change_number_float') {
+  if (field === 'price_float' || field === 'number_float' || field === 'change_number_float' || field === 'change_survival_time') {
     var bx = getBoxById(boxId);
     var st = bx ? getItem(bx.pid) : getItem(curPid);
     var prec = st && st.price_precision != null ? st.price_precision : 8;
@@ -1312,7 +1315,7 @@ async function saveEdit() {
   var val = document.getElementById('editTextarea').classList.contains('show')
     ? document.getElementById('editTextarea').value.trim()
     : document.getElementById('editInput').value;
-  if (editCtx.type === 'box' && (editCtx.field === 'price_float' || editCtx.field === 'number_float' || editCtx.field === 'change_number_float')) {
+  if (editCtx.type === 'box' && (editCtx.field === 'price_float' || editCtx.field === 'number_float' || editCtx.field === 'change_number_float' || editCtx.field === 'change_survival_time')) {
     var bx = getBoxById(editCtx.box_id);
     var st = bx ? getItem(bx.pid) : getItem(curPid);
     var prec = st && st.price_precision != null ? st.price_precision : 8;
