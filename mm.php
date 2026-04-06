@@ -125,8 +125,31 @@ html,body{
 /* Box 表格：紧凑行高与字号，减少一屏内滚动 */
 .box-card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:var(--card-shadow);margin-bottom:8px}
 .box-title{font-size:10px;font-weight:800;color:var(--text);letter-spacing:.03em;text-transform:uppercase;padding:5px 10px 4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,#f8fafc,var(--bg2))}
+.box-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:6px 10px 5px;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,#f8fafc,var(--bg2))}
+.box-title-main{flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.box-title-label{font-size:10px;font-weight:800;color:var(--text);letter-spacing:.03em;text-transform:uppercase}
+.btn-box-icon-refresh{flex-shrink:0;border:1px solid var(--border);background:var(--bg3);border-radius:10px;padding:6px 10px;font-size:15px;line-height:1;cursor:pointer;color:var(--text);transition:.12s}
+.btn-box-icon-refresh:hover{background:var(--blue-bg);border-color:var(--blue)}
 .box-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 10px 5px;border-bottom:1px solid var(--border2);background:var(--bg2)}
+.box-toolbar-compact .box-toolbar-hint{margin-left:0}
 .box-toolbar-hint{font-size:9px;color:var(--text3);margin-left:auto;line-height:1.2}
+.box-depth-fold{margin:0 10px 8px;border:1px solid var(--border2);border-radius:10px;background:var(--bg2);overflow:hidden}
+.box-depth-sum{padding:8px 12px;cursor:pointer;font-size:11px;font-weight:600;color:var(--text2);background:var(--bg3);list-style:none}
+.box-depth-sum::-webkit-details-marker{display:none}
+.box-depth-fold[open] .box-depth-sum{border-bottom:1px solid var(--border2)}
+.box-depth-fold .box-depth-opt{padding:0;border:none}
+.pid-depth-bad{background:rgba(239,68,68,.09)!important;border-left:3px solid var(--red)!important}
+.pid-depth-ok{background:rgba(34,197,94,.07)!important;border-left:3px solid var(--green)!important}
+.pid-depth-warn{background:rgba(180,83,9,.06)!important;border-left:3px solid var(--yellow)!important}
+.depth-meta-bad{color:var(--red);font-weight:700}
+.depth-meta-ok{color:var(--green);font-weight:600}
+.depth-meta-muted{color:var(--text3)}
+.sidebar-depth-scan{padding:8px 12px 10px;border-bottom:1px solid var(--border2);background:var(--bg4)}
+.sidebar-depth-scan .sds-title{font-size:10px;font-weight:700;color:var(--text2);margin-bottom:6px}
+.btn-depth-scan{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:11px;cursor:pointer;transition:.12s}
+.btn-depth-scan:hover:not(:disabled){background:var(--blue-bg);border-color:var(--blue)}
+.btn-depth-scan:disabled{opacity:.55;cursor:not-allowed}
+.depth-scan-prog{font-size:10px;color:var(--text3);margin-top:6px;text-align:center;min-height:14px}
 .box-count{padding:1px 6px;border-radius:8px;font-size:9px;font-weight:700}
 .box-count-sell{background:var(--red-bg);color:var(--red)}
 .box-count-buy{background:var(--green-bg);color:var(--green)}
@@ -317,6 +340,11 @@ html,body{
           <div class="sf-btn active" id="sfAll" onclick="setFilter('all')">全部</div>
           <div class="sf-btn sf-on" id="sfOn" onclick="setFilter('on')">运行中</div>
           <div class="sf-btn sf-off" id="sfOff" onclick="setFilter('off')">已关闭</div>
+        </div>
+        <div class="sidebar-depth-scan">
+          <div class="sds-title">深度偏离（仅手动）</div>
+          <button type="button" class="btn-depth-scan" id="btnDepthDeviationScan" onclick="runManualDepthDeviationScan()" title="顺序请求每条策略 depth，量大会慢；不会自动执行">±10% 一键检测全部</button>
+          <div class="depth-scan-prog" id="depthScanProgress"></div>
         </div>
       </div>
       <div class="sidebar-count" id="sidebarCount">加载中...</div>

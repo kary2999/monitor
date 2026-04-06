@@ -67,10 +67,19 @@ function saveMmEndpointConfig() {
  */
 var MM_FIELD_ENUMS = {
   status_fastadmin: { 1: '正常【1】', 2: '暂停【2】', 3: '暂停且撤单【3】' },
+  hedge_mode: { 0: '非对冲（自主）【0】', 1: '对冲【1】' },
   depth_optimization: { 0: '关闭【0】', 1: '激活深度系数【1】', 2: '激活限价优化方案【2】', 3: '激活快速消费【3】' },
   strategy: { 1: '平均【1】', 2: '最优【2】', 3: '最差【3】' },
   benchmark_type: { 6: '对标系数价缓存【6】', 1: '对标系数价【1】', 2: '标记价格【2】', 3: '指数价格【3】', 4: '盘口价【4】', 5: '最新价【5】' },
   is_knock: { 0: '关闭', 1: '开启' }
+};
+
+/** 策略弹窗：枚举/小整型字段用下拉，order 为选项顺序 */
+var STRATEGY_FORM_ENUM_SELECT = {
+  hedge_mode: { key: 'hedge_mode', order: ['0', '1'] },
+  depth_optimization: { key: 'depth_optimization', order: ['0', '1', '2', '3'] },
+  strategy: { key: 'strategy', order: ['1', '2', '3'] },
+  benchmark_type: { key: 'benchmark_type', order: ['6', '1', '2', '3', '4', '5'] }
 };
 
 /** 常用 UI 文案（随意改） */
@@ -90,6 +99,9 @@ var curPid = null;
 var curFilter = 'all';
 var epListCache = null;
 var depthPollTimer = null;
+/** 手动「±10% 深度偏离」检测结果 pid → { rMin, goal, state }，仅按钮触发写入，无自动全量 */
+var _depthDevByPid = {};
+var _depthScanRunning = false;
 var bnWs = null;
 var bnWsDebounce = null;
 
@@ -128,11 +140,11 @@ var STRATEGY_FORM_FIELDS = [
   ['maker_tag','账户标记 maker_tag','text'],
   ['api_agent_host','API 代理地址','text'],
   ['unilateral_limit','敞单限额','text'],
-  ['hedge_mode','对冲 hedge_mode（0/1）','number'],
-  ['depth_optimization','深度优化 depth_optimization（0~3，含义见 MM_FIELD_ENUMS）','number'],
+  ['hedge_mode','对冲 hedge_mode','number'],
+  ['depth_optimization','深度优化 depth_optimization（0~3）','number'],
   ['benchmark_exchange','对标交易所','text'],
-  ['strategy','策略 strategy（数字）','number'],
-  ['benchmark_type','对标方式（数字）','number'],
+  ['strategy','策略 strategy','number'],
+  ['benchmark_type','对标方式 benchmark_type','number'],
   ['trading_gap','Gap% trading_gap','number'],
   ['contract_ratio','合约系数','number'],
   ['not_hedge_number','不对冲笔数','number'],
@@ -209,10 +221,24 @@ function renderList() {
     var isActive = item.pid == curPid;
     var name = item.show_name || sym;
     var boxCnt = (D.boxes[item.pid] || []).length;
-    html += '<div class="pid-item'+(isActive?' active':'')+(isOn?'':' off')+'" onclick="selectPid('+item.pid+')">';
+    var scan = _depthDevByPid[item.pid];
+    var devCls = '';
+    if (scan) {
+      if (scan.state === 'bad') devCls = ' pid-depth-bad';
+      else if (scan.state === 'ok') devCls = ' pid-depth-ok';
+      else if (scan.state === 'err' || scan.state === 'na') devCls = ' pid-depth-warn';
+    }
+    html += '<div class="pid-item'+(isActive?' active':'')+(isOn?'':' off')+devCls+'" onclick="selectPid('+item.pid+')">';
     html += '<span class="dot '+(isOn?'on':'off')+'"></span>';
     html += '<div class="item-info"><div class="item-sym">'+esc(name)+'</div>';
-    html += '<div class="item-meta">'+esc(sym)+' · '+boxCnt+'层 · '+(item.hedge_mode==1?'对冲':'自主')+'</div></div>';
+    html += '<div class="item-meta">'+esc(sym)+' · '+boxCnt+'层 · '+(item.hedge_mode==1?'对冲':'自主');
+    if (scan && scan.rMin != null && isFinite(scan.rMin)) {
+      var pc = scan.state === 'bad' ? 'depth-meta-bad' : (scan.state === 'ok' ? 'depth-meta-ok' : 'depth-meta-muted');
+      html += ' · <span class="'+pc+'" title="±10% 带宽铺单/币安较小侧占比，目标约 '+esc(String(scan.goal))+'%，与目标相差超过 10 个百分点则标红">±10% '+scan.rMin.toFixed(0)+'%</span>';
+    } else if (scan && (scan.state === 'err' || scan.state === 'na')) {
+      html += ' · <span class="depth-meta-muted" title="该对无有效深度或缺数据">深度 —</span>';
+    }
+    html += '</div></div>';
     html += '<span class="item-pid">#'+item.pid+'</span>';
     html += '</div>';
   });
@@ -1141,7 +1167,8 @@ function renderDetail() {
   html += '<div class="metric-row">';
   html += '<span class="metric-badge"><span class="mb-k">PID</span><span class="mb-v">'+item.pid+'</span></span>';
   html += '<span class="metric-badge"><span class="mb-k">SID</span><span class="mb-v">'+esc(String(item.symbol_id))+'</span></span>';
-  html += '<span class="metric-badge"><span class="mb-k">精度</span><span class="mb-v">'+esc(String(item.price_precision))+'</span></span>';
+    html += '<span class="metric-badge"><span class="mb-k">价精</span><span class="mb-v">'+esc(String(item.price_precision))+'</span></span>';
+    html += '<span class="metric-badge"><span class="mb-k">量精</span><span class="mb-v">'+esc(String(item.number_precision != null ? item.number_precision : '—'))+'</span></span>';
   html += '<span class="metric-badge"><span class="mb-k">账户</span><span class="mb-v">'+esc(String(item.maker_tag||'—'))+'</span></span>';
   html += '<span class="metric-badge"><span class="mb-k">对标</span><span class="mb-v">'+esc(String(item.benchmark_exchange||'—'))+'</span></span>';
   html += '<span class="metric-badge"><span class="mb-k">策略</span><span class="mb-v">'+esc(stratTxt||'—')+'</span></span>';
@@ -1155,15 +1182,20 @@ function renderDetail() {
   html += '</div>';
 
   html += '<div class="box-card">';
-  html += '<div class="box-title">📦 Box 配置层';
+  html += '<div class="box-title-row">';
+  html += '<div class="box-title-main">';
+  html += '<span class="box-title-label">📦 Box 配置层</span>';
   html += '<span class="box-count box-count-sell">Sell '+sellBoxes.length+'</span>';
   html += '<span class="box-count box-count-buy">Buy '+buyBoxes.length+'</span>';
   html += '</div>';
-  html += '<div class="box-toolbar">';
-  html += '<button type="button" class="btn btn-ghost btn-pill" onclick="loadData()">🔄 刷新</button>';
-  html += '<span class="box-toolbar-hint">点击单元格编辑 · 右侧图标打开表单</span>';
+  html += '<button type="button" class="btn-box-icon-refresh" onclick="loadData()" title="刷新数据">🔄</button>';
   html += '</div>';
+  html += '<div class="box-toolbar box-toolbar-compact">';
+  html += '<span class="box-toolbar-hint">点击单元格编辑 · 行末图标打开整行表单</span>';
+  html += '</div>';
+  html += '<details class="box-depth-fold" open><summary class="box-depth-sum">📐 固量优化建议（可折叠）</summary>';
   html += '<div id="boxDepthOptPanel" class="box-depth-opt"></div>';
+  html += '</details>';
 
   var pricePrecUi = clampNumberPrecision(item.price_precision);
   var boxesOrdered = sortBoxesForDisplay(boxes);
@@ -1250,6 +1282,38 @@ function onDepthGoalPctInput() {
   updateDepthOptimizationHints();
 }
 
+/** 固量优化表重绘前保存已勾选 box_id，重绘后恢复（避免深度轮询清空选择） */
+function snapshotBoxOptSelections() {
+  var panel = document.getElementById('boxDepthOptPanel');
+  var ids = new Set();
+  if (!panel) return { ids: ids };
+  panel.querySelectorAll('tbody tr[data-box-id]').forEach(function(tr) {
+    var id = tr.getAttribute('data-box-id');
+    var c = tr.querySelector('.box-opt-chk');
+    if (id && c && c.checked) ids.add(String(id));
+  });
+  return { ids: ids };
+}
+
+function applyBoxOptSelections(sel) {
+  if (!sel || !sel.ids || sel.ids.size === 0) return;
+  var panel = document.getElementById('boxDepthOptPanel');
+  if (!panel) return;
+  var n = 0, m = 0;
+  panel.querySelectorAll('tbody tr[data-box-id]').forEach(function(tr) {
+    var id = tr.getAttribute('data-box-id');
+    var c = tr.querySelector('.box-opt-chk');
+    if (!id || !c) return;
+    n++;
+    if (sel.ids.has(String(id))) {
+      c.checked = true;
+      m++;
+    }
+  });
+  var allEl = panel.querySelector('#boxOptChkAll');
+  if (allEl && n > 0) allEl.checked = m === n;
+}
+
 /**
  * 根据 ±1% 深度占比与目标占比，生成文案 + 各 Box 等比调整参考（不自动写库）
  */
@@ -1274,9 +1338,12 @@ function updateDepthOptimizationHints() {
   }
   if (!sum || !boxPanel) return;
 
+  var selSnap = snapshotBoxOptSelections();
+
   if (!snap || !(snap.bmid > 0) || !snap.b1) {
     sum.innerHTML = '<span class="depth-opt-muted">暂无币安深度或中间价，无法计算优化系数。</span>';
     boxPanel.innerHTML = '';
+    applyBoxOptSelections(selSnap);
     return;
   }
 
@@ -1314,10 +1381,12 @@ function updateDepthOptimizationHints() {
   var boxes = D.boxes[curPid] || [];
   if (!boxes.length) {
     boxPanel.innerHTML = '';
+    applyBoxOptSelections(selSnap);
     return;
   }
   if (k == null || !isFinite(k) || k <= 0) {
     boxPanel.innerHTML = '<div class="box-depth-opt-inner depth-opt-muted">有 Box 但无法计算 k 时，请先刷新深度或降低目标。</div>';
+    applyBoxOptSelections(selSnap);
     return;
   }
 
@@ -1355,6 +1424,7 @@ function updateDepthOptimizationHints() {
   });
   tbl += '</tbody></table>';
   boxPanel.innerHTML = tbl;
+  applyBoxOptSelections(selSnap);
 }
 
 function toggleBoxOptSelectAll(checked) {
@@ -1509,9 +1579,76 @@ function initBinanceWs(symLower) {
 function initDepthPanel(item, benchMid) {
   stopDepthLive();
   refreshDepthNow();
-  depthPollTimer = setInterval(refreshDepthNow, 4000);
+  depthPollTimer = setInterval(refreshDepthNow, 10000);
   var symL = String(item.symbol||'').replace(/_/g,'').toLowerCase();
   if (symL) initBinanceWs(symL);
+}
+
+/**
+ * 手动：顺序拉取每条策略的铺单 depth + 币安 depth，按 ±10% 带宽算较小侧占比，与 sessionStorage 深度目标对比；
+ * 仅按钮触发，不做定时全量（避免压垮服务端）。
+ */
+async function runManualDepthDeviationScan() {
+  if (_depthScanRunning) {
+    toast('深度偏离检测正在进行中…');
+    return;
+  }
+  if (!D.lists || !D.lists.length) {
+    toast('暂无策略列表');
+    return;
+  }
+  _depthScanRunning = true;
+  var btn = document.getElementById('btnDepthDeviationScan');
+  if (btn) btn.disabled = true;
+  var prog = document.getElementById('depthScanProgress');
+  var goalS = sessionStorage.getItem(DEPTH_GOAL_STORAGE_KEY);
+  var goal = parseFloat(goalS != null ? goalS : '30');
+  if (!isFinite(goal)) goal = 30;
+  goal = Math.max(0, Math.min(100, goal));
+  var frac = 0.10;
+  _depthDevByPid = {};
+  var total = D.lists.length;
+  for (var i = 0; i < total; i++) {
+    var item = D.lists[i];
+    var sid = item.symbol_id;
+    var bnSym = String(item.symbol || '').replace(/_/g, '').toUpperCase();
+    var pid = item.pid;
+    if (prog) prog.textContent = String(i + 1) + '/' + String(total);
+    try {
+      var ourJ = await fetch(DEPTH_OUR + sid).then(function(r) { return r.json(); });
+      var our = extractOurBook(ourJ);
+      var mid = our.mid || 0;
+      var bnJ = await fetch(BN_PROXY + encodeURIComponent(bnSym)).then(function(r) { return r.json(); });
+      var bnBids = bnJ && bnJ.bids ? bnJ.bids : [];
+      var bnAsks = bnJ && bnJ.asks ? bnJ.asks : [];
+      if (!(mid > 0) && bnBids.length && bnAsks.length) {
+        mid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
+      }
+      var rMin = null;
+      if (mid > 0 && bnBids.length && bnAsks.length) {
+        var o10 = calcDepthBandUSDT(our.bids, our.asks, mid, frac);
+        var b10 = calcDepthBandUSDT(bnBids, bnAsks, mid, frac);
+        var rBid = b10.bid > 0 ? o10.bid / b10.bid * 100 : null;
+        var rAsk = b10.ask > 0 ? o10.ask / b10.ask * 100 : null;
+        rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
+      }
+      var state = 'na';
+      if (rMin != null && isFinite(rMin)) {
+        state = Math.abs(rMin - goal) > 10 ? 'bad' : 'ok';
+      } else {
+        state = 'err';
+      }
+      _depthDevByPid[pid] = { rMin: rMin, goal: goal, state: state };
+    } catch (e) {
+      _depthDevByPid[pid] = { rMin: null, goal: goal, state: 'err' };
+    }
+    if ((i + 1) % 5 === 0 || i === total - 1) renderList();
+  }
+  _depthScanRunning = false;
+  if (btn) btn.disabled = false;
+  if (prog) prog.textContent = '';
+  renderList();
+  toast('✅ 深度偏离检测完成（±10% 带宽；与目标相差>10 个百分点已标红）');
 }
 
 // ========== 编辑 ==========
@@ -1647,8 +1784,30 @@ function openStrategyForm(pid) {
     var k = row[0], lbl = row[1], typ = row[2];
     var v = item[k];
     if (v === undefined || v === null) v = '';
-    var extra = (k === 'price_precision') ? ' min="0" max="18"' : '';
-    html += '<div class="form-row"><label>'+esc(lbl)+'</label><input type="'+(typ==='number'?'number':'text')+'" data-field="'+escAttr(k)+'" value="'+escAttr(String(v))+'"'+extra+'></div>';
+    var selSpec = STRATEGY_FORM_ENUM_SELECT[k];
+    if (selSpec) {
+      var em = MM_FIELD_ENUMS[selSpec.key] || {};
+      var ord = selSpec.order;
+      html += '<div class="form-row"><label>'+esc(lbl)+'</label><select data-field="'+escAttr(k)+'">';
+      var j, key, lab, vs = String(v);
+      for (j = 0; j < ord.length; j++) {
+        key = ord[j];
+        lab = em[key] != null ? em[key] : key;
+        html += '<option value="'+escAttr(key)+'"'+(vs === String(key) ? ' selected' : '')+'>'+esc(lab)+'</option>';
+      }
+      html += '</select></div>';
+      return;
+    }
+    if (k === 'price_precision' || k === 'number_precision') {
+      html += '<div class="form-row"><label>'+esc(lbl)+'</label><select data-field="'+escAttr(k)+'">';
+      var p, vs2 = String(v === '' ? '8' : v);
+      for (p = 0; p <= 18; p++) {
+        html += '<option value="'+p+'"'+(vs2 === String(p) ? ' selected' : '')+'>'+p+'</option>';
+      }
+      html += '</select></div>';
+      return;
+    }
+    html += '<div class="form-row"><label>'+esc(lbl)+'</label><input type="'+(typ==='number'?'number':'text')+'" data-field="'+escAttr(k)+'" value="'+escAttr(String(v))+'"></div>';
   });
   g.innerHTML = html;
   var taRow = document.createElement('div');
