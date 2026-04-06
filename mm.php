@@ -140,17 +140,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
 <title>现货深度铺单配置</title>
 <style>
 :root{
-  --bg:#0d1117;--bg2:#161b22;--bg3:#21262d;--bg4:#30363d;
-  --text:#c9d1d9;--text2:#8b949e;--text3:#6e7681;
-  --border:#30363d;--border2:#21262d;
-  --blue:#58a6ff;--green:#3fb950;--yellow:#e3b341;--red:#f85149;--purple:#a855f7;
-  --green-bg:#0d2a0d;--yellow-bg:#2d2200;--red-bg:#3d1c1c;--blue-bg:#0c1e36;
+  --bg:#e2e8f0;--bg2:#ffffff;--bg3:#f8fafc;--bg4:#f1f5f9;
+  --text:#0f172a;--text2:#475569;--text3:#64748b;
+  --border:#cbd5e1;--border2:#e2e8f0;
+  --blue:#2563eb;--green:#059669;--yellow:#b45309;--red:#dc2626;--purple:#7c3aed;
+  --green-bg:#d1fae5;--yellow-bg:#fef3c7;--red-bg:#fee2e2;--blue-bg:#dbeafe;
+  --card-shadow:0 1px 3px rgba(15,23,42,.06),0 4px 14px rgba(15,23,42,.04);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;font-size:14px;min-height:100vh}
+html,body{
+  background:linear-gradient(165deg,#dbeafe 0%,#e0e7ef 22%,#eef2f7 55%,#e8edf4 100%);
+  color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  font-size:14px;
+  min-height:100vh
+}
 
 /* 顶部导航 */
-.tab-nav{background:var(--bg2);border-bottom:1px solid var(--border);display:flex;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:100}
+.tab-nav{background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);display:flex;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:100;box-shadow:0 1px 0 rgba(255,255,255,.8) inset}
 .tab-nav::-webkit-scrollbar{display:none}
 .tab-nav a{flex-shrink:0;padding:14px 20px;font-size:14px;font-weight:600;color:var(--text2);text-decoration:none;border-bottom:2px solid transparent;transition:.15s;white-space:nowrap}
 .tab-nav a.active{color:var(--blue);border-color:var(--blue)}
@@ -162,13 +169,13 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 .main-layout{display:flex;gap:16px;min-height:calc(100vh - 120px)}
 
 /* 左侧策略列表 */
-.sidebar{width:260px;flex-shrink:0;display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--border2);border-radius:12px;overflow:hidden}
+.sidebar{width:260px;flex-shrink:0;display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:var(--card-shadow)}
 .sidebar-header{padding:12px;border-bottom:1px solid var(--border2)}
-.sidebar-search{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--text);font-size:12px;outline:none}
+.sidebar-search{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--text);font-size:12px;outline:none}
 .sidebar-search:focus{border-color:var(--blue)}
 .sidebar-search::placeholder{color:var(--text3)}
 .sidebar-filters{display:flex;gap:4px;margin-top:8px}
-.sf-btn{flex:1;padding:5px 0;border-radius:6px;font-size:11px;font-weight:600;text-align:center;cursor:pointer;border:1px solid var(--border);background:var(--bg3);color:var(--text3);transition:.15s}
+.sf-btn{flex:1;padding:5px 0;border-radius:6px;font-size:11px;font-weight:600;text-align:center;cursor:pointer;border:1px solid var(--border);background:var(--bg4);color:var(--text3);transition:.15s}
 .sf-btn:hover{color:var(--text)}
 .sf-btn.active{border-color:var(--blue);color:var(--blue);background:var(--blue-bg)}
 .sf-btn.sf-on.active{border-color:var(--green);color:var(--green);background:var(--green-bg)}
@@ -180,7 +187,7 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 .sidebar-list::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px}
 
 .pid-item{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--border2);transition:.1s;font-size:12px}
-.pid-item:hover{background:var(--bg3)}
+.pid-item:hover{background:var(--bg4)}
 .pid-item.active{background:var(--blue-bg);border-left:3px solid var(--blue)}
 .pid-item.off{opacity:.5}
 .pid-item .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
@@ -196,10 +203,10 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 
 /* 工具栏 */
 .toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
-.toolbar-title{font-size:16px;font-weight:700;color:#f0f6fc;flex:1}
+.toolbar-title{font-size:16px;font-weight:700;color:var(--text);flex:1}
 .btn{padding:7px 16px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:600;transition:.15s}
-.btn-primary{background:#1f6feb;color:#fff}.btn-primary:hover{background:#388bfd}
-.btn-ghost{background:var(--bg3);border:1px solid var(--border);color:var(--text2)}.btn-ghost:hover{color:var(--text)}
+.btn-primary{background:var(--blue);color:#fff}.btn-primary:hover{background:#1d4ed8}
+.btn-ghost{background:var(--bg2);border:1px solid var(--border);color:var(--text2)}.btn-ghost:hover{color:var(--text);background:var(--bg3)}
 
 /* 移动端：侧栏变顶部 */
 @media(max-width:768px){
@@ -209,38 +216,41 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 }
 
 /* 策略信息头 */
-.info-bar{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:16px 20px;margin-bottom:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.info-sym{font-size:22px;font-weight:800;color:#f0f6fc}
+.info-bar{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin-bottom:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;box-shadow:var(--card-shadow)}
+.info-sym{font-size:22px;font-weight:800;color:var(--text)}
 .info-sid{font-size:12px;color:var(--text3)}
 .info-tag{padding:4px 12px;border-radius:6px;font-size:12px;font-weight:700}
 .info-tag-on{background:var(--green-bg);color:var(--green)}
 .info-tag-off{background:var(--red-bg);color:var(--red)}
 .info-tag-hedge{background:var(--blue-bg);color:var(--blue)}
-.info-tag-self{background:#2d1f3d;color:var(--purple)}
+.info-tag-self{background:#ede9fe;color:var(--purple)}
 .info-spacer{flex:1}
 .info-switch{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2)}
 
-/* 参数表格 */
-.params-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;margin-bottom:16px;overflow:hidden}
-.params-title{font-size:12px;font-weight:700;color:var(--text3);letter-spacing:.5px;text-transform:uppercase;padding:12px 20px 8px}
-.params-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0;padding:0 6px 10px}
-.param{padding:8px 14px;font-size:12px}
-.param .pl{font-size:10px;color:var(--text3);letter-spacing:.3px;margin-bottom:2px}
-.param .pv{font-weight:600;font-variant-numeric:tabular-nums;color:var(--text)}
-.param .pv.editable{cursor:pointer;border-bottom:1px dashed var(--border);display:inline-block}
+/* 参数表格（紧凑多列） */
+.params-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;margin-bottom:14px;overflow:hidden;box-shadow:var(--card-shadow)}
+.params-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 14px 4px;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,var(--bg3),var(--bg2))}
+.params-title{font-size:11px;font-weight:700;color:var(--text2);letter-spacing:.4px;text-transform:uppercase;margin:0}
+.params-hint{font-size:10px;color:var(--text3);margin:0;padding:4px 14px 6px;line-height:1.35}
+.params-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:1px 6px;padding:6px 10px 10px;background:var(--border2)}
+.param{padding:5px 8px;font-size:11px;background:var(--bg2);border-radius:6px;min-width:0}
+.param .pl{font-size:9px;color:var(--text3);letter-spacing:.2px;margin-bottom:1px;line-height:1.2;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.param .pv{font-weight:600;font-variant-numeric:tabular-nums;color:var(--text);font-size:11px;line-height:1.25;word-break:break-all}
+.param .pv.editable{cursor:pointer;border-bottom:1px dashed var(--border);display:inline;max-width:100%}
 .param .pv.editable:hover{color:var(--blue);border-color:var(--blue)}
+.param-wide{grid-column:1/-1}
 
 /* Box 表格 */
-.box-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;overflow:hidden}
-.box-title{font-size:12px;font-weight:700;color:var(--text3);letter-spacing:.5px;text-transform:uppercase;padding:12px 20px 8px;display:flex;align-items:center;gap:10px}
+.box-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:var(--card-shadow)}
+.box-title{font-size:12px;font-weight:700;color:var(--text2);letter-spacing:.4px;text-transform:uppercase;padding:10px 16px 8px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,var(--bg3),var(--bg2))}
 .box-count{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700}
 .box-count-sell{background:var(--red-bg);color:var(--red)}
 .box-count-buy{background:var(--green-bg);color:var(--green)}
 
 .box-tbl{width:100%;border-collapse:collapse;font-size:12px}
-.box-tbl thead th{padding:9px 12px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--text3);background:var(--bg);border-bottom:1px solid var(--border2);white-space:nowrap}
+.box-tbl thead th{padding:9px 10px;text-align:left;font-size:9px;font-weight:700;letter-spacing:.35px;text-transform:uppercase;color:var(--text3);background:var(--bg3);border-bottom:1px solid var(--border);white-space:nowrap}
 .box-tbl tbody tr{border-bottom:1px solid var(--border2);transition:.1s}
-.box-tbl tbody tr:hover{background:var(--bg3)}
+.box-tbl tbody tr:hover{background:var(--bg4)}
 .box-tbl tbody tr:last-child{border-bottom:none}
 .box-tbl td{padding:8px 12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dir-buy{color:var(--green);font-weight:700}
@@ -251,18 +261,18 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 /* 开关 */
 .sw{position:relative;width:36px;height:20px;display:inline-block;vertical-align:middle;cursor:pointer}
 .sw input{opacity:0;width:0;height:0}
-.sw .sl{position:absolute;inset:0;background:var(--bg4);border-radius:10px;transition:.3s}
-.sw .sl:before{content:'';position:absolute;width:16px;height:16px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.3s}
+.sw .sl{position:absolute;inset:0;background:var(--border);border-radius:10px;transition:.3s}
+.sw .sl:before{content:'';position:absolute;width:16px;height:16px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.3s;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .sw input:checked+.sl{background:var(--green)}
 .sw input:checked+.sl:before{transform:translateX(16px)}
 
 /* 编辑弹窗 */
-.edit-mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:500;align-items:center;justify-content:center}
+.edit-mask{display:none;position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:500;align-items:center;justify-content:center}
 .edit-mask.open{display:flex}
-.edit-box{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:20px;width:380px;max-width:90vw}
-.edit-box h3{font-size:15px;font-weight:700;color:#f0f6fc;margin-bottom:14px}
+.edit-box{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:20px;width:380px;max-width:90vw;box-shadow:0 20px 50px rgba(15,23,42,.12)}
+.edit-box h3{font-size:15px;font-weight:700;color:var(--text);margin-bottom:14px}
 .edit-box label{display:block;font-size:11px;color:var(--text3);font-weight:600;letter-spacing:.3px;margin-bottom:4px}
-.edit-box input,.edit-box textarea{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-size:13px;margin-bottom:12px;outline:none;font-family:ui-monospace,monospace}
+.edit-box input,.edit-box textarea{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-size:13px;margin-bottom:12px;outline:none;font-family:ui-monospace,monospace}
 .edit-box textarea{min-height:140px;resize:vertical;display:none}
 .edit-box textarea.show{display:block}
 .edit-box input.hide{display:none}
@@ -270,14 +280,14 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 .edit-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
 
 /* 表单弹窗（策略 / Box 整表编辑） */
-.form-mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:520;align-items:center;justify-content:center;padding:16px;overflow-y:auto}
+.form-mask{display:none;position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:520;align-items:center;justify-content:center;padding:16px;overflow-y:auto}
 .form-mask.open{display:flex}
-.form-panel{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:18px 20px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto}
-.form-panel h3{margin:0 0 14px;font-size:16px;font-weight:700;color:#f0f6fc}
+.form-panel{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:18px 20px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;box-shadow:0 24px 64px rgba(15,23,42,.12)}
+.form-panel h3{margin:0 0 14px;font-size:16px;font-weight:700;color:var(--text)}
 .form-panel .form-hint{font-size:11px;color:var(--text3);margin-bottom:12px;line-height:1.5}
 .form-grid{display:flex;flex-direction:column;gap:10px}
 .form-row label{display:block;font-size:11px;color:var(--text3);font-weight:600;margin-bottom:3px}
-.form-row input,.form-row select,.form-row textarea{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:var(--text);font-size:13px;outline:none;font-family:inherit}
+.form-row input,.form-row select,.form-row textarea{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:var(--text);font-size:13px;outline:none;font-family:inherit}
 .form-row textarea{min-height:72px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px}
 .form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;padding-top:12px;border-top:1px solid var(--border2)}
 .card-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
@@ -286,7 +296,7 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 .btn-icon:hover{color:var(--blue);border-color:var(--blue)}
 
 /* 对标价 + 深度 */
-.market-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;margin-bottom:16px;overflow:hidden}
+.market-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;margin-bottom:14px;overflow:hidden;box-shadow:var(--card-shadow)}
 .market-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--border2)}
 .market-head h4{font-size:13px;font-weight:700;color:var(--text3);letter-spacing:.4px;text-transform:uppercase;margin:0}
 .ep-table{width:100%;font-size:12px;border-collapse:collapse}
@@ -297,14 +307,14 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 
 .depth-compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 16px 16px}
 @media(max-width:900px){.depth-compare{grid-template-columns:1fr}}
-.depth-panel{background:var(--bg);border:1px solid var(--border2);border-radius:10px;padding:10px;min-height:180px}
+.depth-panel{background:var(--bg3);border:1px solid var(--border2);border-radius:10px;padding:10px;min-height:180px}
 .depth-panel h5{margin:0 0 8px;font-size:11px;color:var(--text3);text-transform:uppercase}
 .depth-chart{position:relative;height:140px;display:flex;align-items:flex-end;gap:2px}
 .depth-bar{flex:1;min-width:2px;border-radius:2px 2px 0 0;transition:height .2s}
-.depth-bar.bid{background:linear-gradient(180deg,var(--green),#1a4d1a)}
-.depth-bar.ask{background:linear-gradient(180deg,var(--red),#4d1a1a)}
+.depth-bar.bid{background:linear-gradient(180deg,#34d399,var(--green))}
+.depth-bar.ask{background:linear-gradient(180deg,#f87171,var(--red))}
 .depth-legend{font-size:10px;color:var(--text3);margin-top:6px}
-.ratio-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;background:var(--bg3);border-top:1px solid var(--border2)}
+.ratio-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;background:var(--bg4);border-top:1px solid var(--border2)}
 .ratio-row label{font-size:12px;color:var(--text2)}
 .ratio-row input[type=range]{width:160px;accent-color:var(--blue)}
 .ratio-val{font-weight:800;font-variant-numeric:tabular-nums;color:var(--yellow)}
@@ -312,16 +322,22 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 .ws-dot.err{background:var(--red)}
 
-.knock-json{font-size:11px;font-family:ui-monospace,monospace;background:var(--bg);padding:8px;border-radius:6px;max-height:80px;overflow:auto;white-space:pre-wrap;word-break:break-all;cursor:pointer;border:1px dashed var(--border)}
+.knock-json{font-size:10px;font-family:ui-monospace,monospace;background:var(--bg3);padding:6px 8px;border-radius:6px;max-height:72px;overflow:auto;white-space:pre-wrap;word-break:break-all;cursor:pointer;border:1px dashed var(--border)}
+.price-float-cell{vertical-align:top;max-width:200px;white-space:normal!important}
+.price-float-main{display:block}
+.price-float-real{display:block;font-size:10px;color:var(--text3);margin-top:4px;line-height:1.35;font-weight:500}
+.price-float-real b{color:var(--green);font-weight:700}
+.th-help{cursor:help;border-bottom:1px dotted var(--text3)}
 .knock-json:hover{border-color:var(--blue)}
 
 .loading{display:flex;align-items:center;justify-content:center;padding:60px;gap:10px;color:var(--text3)}
 .spinner{width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.toast{position:fixed;top:64px;left:50%;transform:translateX(-50%) translateY(-20px);background:#333;color:#fff;padding:8px 18px;border-radius:20px;font-size:13px;opacity:0;transition:.25s;z-index:600;pointer-events:none}
+.toast{position:fixed;top:64px;left:50%;transform:translateX(-50%) translateY(-20px);background:#1e293b;color:#f8fafc;padding:8px 18px;border-radius:20px;font-size:13px;opacity:0;transition:.25s;z-index:600;pointer-events:none;box-shadow:0 8px 24px rgba(15,23,42,.2)}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .empty{text-align:center;padding:60px 20px;color:var(--text3);font-size:15px}
-@media(max-width:600px){.params-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.params-grid{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1100px){.params-grid{grid-template-columns:repeat(6,1fr)}}
 </style>
 </head>
 <body>
@@ -572,14 +588,57 @@ function tickSize(prec) {
   return Math.pow(10, -p);
 }
 
-function countPriceTicks(rangeStr, tick) {
-  if (!rangeStr || !tick) return null;
-  var m = String(rangeStr).replace(/\s/g,'').match(/([\d.]+)-([\d.]+)/);
+/** 解析 a-b 区间，始终返回小→大 */
+function parseTwoPartRange(str) {
+  var t = String(str == null ? '' : str).replace(/\s/g, '');
+  var m = t.match(/([\d.]+)\s*-\s*([\d.]+)/);
   if (!m) return null;
-  var lo = parseFloat(m[1]), hi = parseFloat(m[2]);
-  if (!(lo > 0) || !(hi > 0) || hi < lo) return null;
-  var n = Math.floor((hi - lo) / tick) + 1;
-  return n > 0 ? n : null;
+  var a = parseFloat(m[1]), b = parseFloat(m[2]);
+  if (!isFinite(a) || !isFinite(b)) return null;
+  return { lo: Math.min(a, b), hi: Math.max(a, b) };
+}
+
+function formatPriceNum(n, prec) {
+  var p = parseInt(prec, 10);
+  if (isNaN(p) || p < 0) p = 8;
+  var s = n.toFixed(p);
+  if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
+  return s;
+}
+
+/** 展示用：小值在前，按价格精度去尾零 */
+function formatRangeDisplay(str, prec) {
+  var r = parseTwoPartRange(str);
+  if (!r) return String(str == null ? '' : str);
+  return formatPriceNum(r.lo, prec) + ' – ' + formatPriceNum(r.hi, prec);
+}
+
+/**
+ * 价格档位数：在 price_precision 对应的最小步长网格上，[lo,hi] 内（含端点）可取价的个数。
+ * 例：步长 0.001，1.000–1.015 → 下标 1000..1015 → 16 个。
+ */
+function countPriceGridSteps(rangeStr, precision) {
+  var r = parseTwoPartRange(rangeStr);
+  if (!r) return null;
+  var p = parseInt(precision, 10);
+  if (isNaN(p) || p < 0) p = 3;
+  var tick = Math.pow(10, -p);
+  if (!(tick > 0)) return null;
+  var lo = r.lo, hi = r.hi;
+  var i0 = Math.ceil(lo / tick - 1e-12);
+  var i1 = Math.floor(hi / tick + 1e-12);
+  if (i1 < i0) return null;
+  return i1 - i0 + 1;
+}
+
+/** 保存前：区间字段统一为小-大；price_float 按策略价格精度格式化 */
+function normalizeRangeFieldValue(field, val, pricePrecision) {
+  var r = parseTwoPartRange(val);
+  if (!r) return String(val == null ? '' : val).trim();
+  var p = parseInt(pricePrecision, 10);
+  if (isNaN(p) || p < 0) p = 8;
+  var useP = (field === 'price_float') ? p : 8;
+  return formatPriceNum(r.lo, useP) + '-' + formatPriceNum(r.hi, useP);
 }
 
 function pctBandFromPrices(lo, hi, mid) {
@@ -756,21 +815,22 @@ function renderDetail() {
   html += '</div></div>';
 
   html += '<div class="params-card">';
-  html += '<div class="params-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">📋 策略参数';
+  html += '<div class="params-head">';
+  html += '<span class="params-title">📋 策略参数</span>';
   html += '<span class="card-actions"><button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation();openStrategyForm('+item.pid+')">📝 表单编辑全部</button></span>';
   html += '</div>';
-  html += '<p style="font-size:11px;color:var(--text3);padding:0 20px 8px;margin:0">点击字段值或 ✏️ 快捷改单字段（保存为数据库原值）；「表单编辑」一次改全表含敲单 JSON。</p>';
+  html += '<p class="params-hint">点击数值或 ✏️ 快捷修改；「表单编辑」一次保存全字段含 knock_data。</p>';
   html += '<div class="params-grid">';
   var paramKeys = ['symbol_id','symbol','show_name','status','maker_tag','api_agent_host','unilateral_limit','benchmark_exchange','benchmark_type','strategy','trading_gap','contract_ratio','paving_ratio','price_step','price_precision','number_precision','depth_optimization','hedge_mode','is_knock','not_hedge_number'];
   paramKeys.forEach(function(k) {
     var v = item[k];
     var display = fmtDisplay(k, v);
     var rawVal = (v === undefined || v === null) ? '' : String(v);
-    html += '<div class="param"><div class="pl">'+label(LIST_LABELS,k)+' <button type="button" class="btn-icon" title="编辑" onclick="event.stopPropagation();openListEdit('+item.pid+',\''+k+'\',this.parentNode.nextElementSibling)">✏️</button></div>';
+    html += '<div class="param"><div class="pl">'+label(LIST_LABELS,k)+'<button type="button" class="btn-icon" title="编辑" onclick="event.stopPropagation();openListEdit('+item.pid+',\''+k+'\',this.parentNode.nextElementSibling)">✏️</button></div>';
     html += '<div class="pv editable" data-raw="'+escAttr(rawVal)+'" onclick="openListEdit('+item.pid+',\''+k+'\',this)">'+esc(display)+'</div></div>';
   });
   var knockPretty = parseKnockPretty(item.knock_data);
-  html += '<div class="param" style="grid-column:1/-1"><div class="pl">'+label(LIST_LABELS,'knock_data')+' <button type="button" class="btn-icon" title="编辑 JSON" onclick="event.stopPropagation();openListEdit('+item.pid+',\'knock_data\',this.parentNode.nextElementSibling)">✏️</button>（点击区域编辑）</div>';
+  html += '<div class="param param-wide"><div class="pl">'+label(LIST_LABELS,'knock_data')+'<button type="button" class="btn-icon" title="编辑 JSON" onclick="event.stopPropagation();openListEdit('+item.pid+',\'knock_data\',this.parentNode.nextElementSibling)">✏️</button><span style="font-weight:400">点击区域编辑</span></div>';
   html += '<div class="knock-json" onclick="openListEdit('+item.pid+',\'knock_data\',this)">'+esc(knockPretty)+'</div></div>';
   html += '</div></div>';
 
@@ -783,24 +843,28 @@ function renderDetail() {
 
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
-    html += '<th>方向</th><th>层</th><th>委笔数</th><th>价格区间</th><th>档位数</th><th>相对中间价%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期时间</th><th>开关</th><th>操作</th>';
+    html += '<th>方向</th><th>层</th><th>委笔数</th><th>价格区间</th><th><span class="th-help" title="步长=10^(-price_precision)，如 3→0.001。区间内网格价个数（含两端），例 1.000–1.015→16 档；1.000–1.0015 仅 2 档(1.000、1.001)。">价格档位数</span></th><th>相对中间价%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期时间</th><th>开关</th><th>操作</th>';
     html += '</tr></thead><tbody>';
     boxes.forEach(function(box) {
       var isSell = (box.direction==-1||box.direction=='-1');
-      var ticks = countPriceTicks(box.price_float, tick);
+      var pr = parseTwoPartRange(box.price_float);
+      var ticks = countPriceGridSteps(box.price_float, item.price_precision);
       var pctTxt = '';
-      if (benchMid) {
-        var m = String(box.price_float||'').replace(/\s/g,'').match(/([\d.]+)-([\d.]+)/);
-        if (m) pctTxt = pctBandFromPrices(parseFloat(m[1]), parseFloat(m[2]), benchMid);
+      if (benchMid && pr) pctTxt = pctBandFromPrices(pr.lo, pr.hi, benchMid);
+      var priceLine = formatRangeDisplay(box.price_float, item.price_precision);
+      var realSub = '';
+      if (pr) {
+        realSub = '铺单价 <b>'+esc(formatPriceNum(pr.lo, item.price_precision))+'</b> – <b>'+esc(formatPriceNum(pr.hi, item.price_precision))+'</b>';
+        if (benchMid) realSub += '<br><span style="color:var(--text3);font-weight:500">对标中间价 '+esc(formatPriceNum(benchMid, item.price_precision))+' · 相对区间见右侧列</span>';
       }
       html += '<tr>';
       html += '<td class="'+(isSell?'dir-sell':'dir-buy')+'">'+(isSell?'ask':'bid')+'</td>';
       html += '<td style="font-weight:700"><span class="editable" data-raw="'+escAttr(String(box.dom))+'" onclick="openBoxEdit('+box.box_id+',\'dom\',this)">'+box.dom+'</span></td>';
-      html += '<td><span class="editable" data-raw="'+escAttr(String(box.trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+box.trust_num+'</span>';
-      if (ticks != null) html += ' <span style="color:var(--text3);font-weight:400">/ '+ticks+'</span>';
+      html += '<td><span class="editable" data-raw="'+escAttr(String(box.trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+box.trust_num+'</span></td>';
+      html += '<td class="price-float-cell"><span class="price-float-main"><span class="editable" data-raw="'+escAttr(String(box.price_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(priceLine)+'</span></span>';
+      if (realSub) html += '<span class="price-float-real">'+realSub+'</span>';
       html += '</td>';
-      html += '<td><span class="editable" data-raw="'+escAttr(String(box.price_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(box.price_float)+'</span></td>';
-      html += '<td style="color:var(--purple);font-weight:700">'+(ticks!=null?ticks:'—')+'</td>';
+      html += '<td style="color:var(--purple);font-weight:700" title="步长 '+esc(String(tick))+'">'+(ticks!=null?ticks:'—')+'</td>';
       html += '<td style="font-size:11px;color:var(--text2)">'+esc(pctTxt||'—')+'</td>';
       html += '<td><span class="editable" data-raw="'+escAttr(String(box.number_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'number_float\',this)">'+esc(box.number_float)+'</span></td>';
       html += '<td><span class="editable" data-raw="'+escAttr(String(box.change_trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'change_trust_num\',this)">'+box.change_trust_num+'</span></td>';
@@ -944,6 +1008,12 @@ function openBoxEdit(boxId, field, el) {
   document.getElementById('editTextarea').classList.remove('show');
   var raw = el && el.getAttribute ? el.getAttribute('data-raw') : null;
   var cur = raw !== null ? raw : String(el.textContent||'').trim();
+  if (field === 'price_float' || field === 'number_float' || field === 'change_number_float') {
+    var bx = getBoxById(boxId);
+    var st = bx ? getItem(bx.pid) : getItem(curPid);
+    var prec = st && st.price_precision != null ? st.price_precision : 8;
+    if (parseTwoPartRange(cur)) cur = normalizeRangeFieldValue(field, cur, prec);
+  }
   document.getElementById('editInput').value = cur;
   document.getElementById('editMask').classList.add('open');
   setTimeout(function(){document.getElementById('editInput').focus();},100);
@@ -962,6 +1032,12 @@ async function saveEdit() {
   var val = document.getElementById('editTextarea').classList.contains('show')
     ? document.getElementById('editTextarea').value.trim()
     : document.getElementById('editInput').value;
+  if (editCtx.type === 'box' && (editCtx.field === 'price_float' || editCtx.field === 'number_float' || editCtx.field === 'change_number_float')) {
+    var bx = getBoxById(editCtx.box_id);
+    var st = bx ? getItem(bx.pid) : getItem(curPid);
+    var prec = st && st.price_precision != null ? st.price_precision : 8;
+    val = normalizeRangeFieldValue(editCtx.field, val, prec);
+  }
   if (editCtx.field === 'knock_data' && val) {
     try { JSON.parse(val); } catch(e) {
       toast('❌ JSON 格式错误: '+e.message);
@@ -1092,10 +1168,15 @@ function openBoxForm(boxId) {
   document.getElementById('bfTitle').textContent = '编辑 Box #'+boxId+' · PID '+String(box.pid);
   var g = document.getElementById('boxFormGrid');
   var html = '';
+  var st = getItem(box.pid);
+  var prec = st && st.price_precision != null ? st.price_precision : 8;
   BOX_FORM_FIELDS.forEach(function(row) {
     var k = row[0], lbl = row[1], typ = row[2];
     var v = box[k];
     if (v === undefined || v === null) v = '';
+    if ((k === 'price_float' || k === 'number_float' || k === 'change_number_float') && parseTwoPartRange(v)) {
+      v = normalizeRangeFieldValue(k, v, prec);
+    }
     html += '<div class="form-row"><label>'+esc(lbl)+'</label><input type="'+(typ==='number'?'number':'text')+'" data-field="'+escAttr(k)+'" value="'+escAttr(String(v))+'"></div>';
   });
   g.innerHTML = html;
@@ -1119,6 +1200,12 @@ async function saveBoxForm() {
     var k = inp.getAttribute('data-field');
     if (!k) return;
     fields[k] = inp.value;
+  });
+  var bx = getBoxById(bid);
+  var st = bx ? getItem(bx.pid) : getItem(curPid);
+  var prec = st && st.price_precision != null ? st.price_precision : 8;
+  ['price_float','number_float','change_number_float'].forEach(function(fk) {
+    if (fields[fk] !== undefined) fields[fk] = normalizeRangeFieldValue(fk, fields[fk], prec);
   });
   var fd = new FormData();
   fd.append('action', 'update_box_row');
