@@ -70,6 +70,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
             exit;
         }
 
+        if ($action === 'update_list_row') {
+            $pid = (int)$_POST['pid'];
+            $allowed = [
+                'symbol_id', 'symbol', 'show_name', 'status', 'maker_tag', 'api_agent_host', 'unilateral_limit',
+                'hedge_mode', 'depth_optimization', 'benchmark_exchange', 'strategy', 'benchmark_type',
+                'trading_gap', 'contract_ratio', 'is_knock', 'knock_data', 'not_hedge_number',
+                'paving_ratio', 'price_step', 'price_precision', 'number_precision',
+            ];
+            $fields = json_decode($_POST['fields'] ?? '{}', true);
+            if (!is_array($fields)) {
+                echo json_encode(['ok' => false, 'error' => 'fields 须为 JSON 对象']);
+                exit;
+            }
+            foreach ($fields as $k => $val) {
+                $k = preg_replace('/[^a-z0-9_]/i', '', $k);
+                if (!in_array($k, $allowed, true)) {
+                    continue;
+                }
+                $stmt = $pdo->prepare("UPDATE spot_market_making_list SET `{$k}` = :val WHERE pid = :pid");
+                $stmt->execute([':val' => $val, ':pid' => $pid]);
+            }
+            echo json_encode(['ok' => true]);
+            exit;
+        }
+
         if ($action === 'update_box') {
             $boxId = (int)$_POST['box_id'];
             $field = preg_replace('/[^a-z0-9_]/i', '', $_POST['field']);
@@ -77,6 +102,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
             $stmt = $pdo->prepare("UPDATE spot_market_making_box SET `{$field}` = :val WHERE box_id = :bid");
             $stmt->execute([':val' => $value, ':bid' => $boxId]);
             echo json_encode(['ok' => true, 'affected' => $stmt->rowCount()]);
+            exit;
+        }
+
+        if ($action === 'update_box_row') {
+            $boxId = (int)$_POST['box_id'];
+            $allowed = ['direction', 'dom', 'trust_num', 'price_float', 'number_float', 'change_trust_num', 'change_number_float', 'change_survival_time', 'status'];
+            $fields = json_decode($_POST['fields'] ?? '{}', true);
+            if (!is_array($fields)) {
+                echo json_encode(['ok' => false, 'error' => 'fields 须为 JSON 对象']);
+                exit;
+            }
+            foreach ($fields as $k => $val) {
+                $k = preg_replace('/[^a-z0-9_]/i', '', $k);
+                if (!in_array($k, $allowed, true)) {
+                    continue;
+                }
+                $stmt = $pdo->prepare("UPDATE spot_market_making_box SET `{$k}` = :val WHERE box_id = :bid");
+                $stmt->execute([':val' => $val, ':bid' => $boxId]);
+            }
+            echo json_encode(['ok' => true]);
             exit;
         }
 
@@ -224,6 +269,22 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 .edit-box input:focus,.edit-box textarea:focus{border-color:var(--blue)}
 .edit-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
 
+/* 表单弹窗（策略 / Box 整表编辑） */
+.form-mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:520;align-items:center;justify-content:center;padding:16px;overflow-y:auto}
+.form-mask.open{display:flex}
+.form-panel{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:18px 20px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto}
+.form-panel h3{margin:0 0 14px;font-size:16px;font-weight:700;color:#f0f6fc}
+.form-panel .form-hint{font-size:11px;color:var(--text3);margin-bottom:12px;line-height:1.5}
+.form-grid{display:flex;flex-direction:column;gap:10px}
+.form-row label{display:block;font-size:11px;color:var(--text3);font-weight:600;margin-bottom:3px}
+.form-row input,.form-row select,.form-row textarea{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:var(--text);font-size:13px;outline:none;font-family:inherit}
+.form-row textarea{min-height:72px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px}
+.form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;padding-top:12px;border-top:1px solid var(--border2)}
+.card-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.btn-sm{padding:5px 12px;font-size:11px;border-radius:6px}
+.btn-icon{background:transparent;border:1px solid var(--border);color:var(--text2);padding:4px 8px;border-radius:6px;cursor:pointer;font-size:12px}
+.btn-icon:hover{color:var(--blue);border-color:var(--blue)}
+
 /* 对标价 + 深度 */
 .market-card{background:var(--bg2);border:1px solid var(--border2);border-radius:12px;margin-bottom:16px;overflow:hidden}
 .market-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--border2)}
@@ -318,6 +379,29 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
     </div>
   </div>
 </div>
+<div class="form-mask" id="strategyFormMask" onclick="if(event.target===this)closeStrategyForm()">
+  <div class="form-panel" onclick="event.stopPropagation()">
+    <h3 id="sfTitle">编辑策略参数</h3>
+    <p class="form-hint">以下为数据库原始值；策略/对标类型等请填数字代码（与列表展示文案可能不同）。</p>
+    <div class="form-grid" id="strategyFormGrid"></div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-ghost" onclick="closeStrategyForm()">取消</button>
+      <button type="button" class="btn btn-primary" id="strategyFormSave" onclick="saveStrategyForm()">💾 保存全部</button>
+    </div>
+  </div>
+</div>
+
+<div class="form-mask" id="boxFormMask" onclick="if(event.target===this)closeBoxForm()">
+  <div class="form-panel" onclick="event.stopPropagation()">
+    <h3 id="bfTitle">编辑 Box</h3>
+    <div class="form-grid" id="boxFormGrid"></div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-ghost" onclick="closeBoxForm()">取消</button>
+      <button type="button" class="btn btn-primary" id="boxFormSave" onclick="saveBoxForm()">💾 保存</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -334,7 +418,7 @@ var DEPTH_OUR = 'mm.php?proxy=depth&symbol_id=';
 var BN_PROXY = 'index.php?proxy=bn_depth&symbol=';
 
 var LIST_LABELS = {
-  pid:'PID', symbol_id:'交易对ID', symbol:'交易对', status:'开关',
+  pid:'PID', symbol_id:'交易对ID', symbol:'交易对代码', show_name:'展示名称', status:'开关(0关1开)',
   maker_tag:'账户标记', api_agent_host:'API代理地址',
   unilateral_limit:'敞单限额', hedge_mode:'对冲模式',
   depth_optimization:'深度优化', show_name:'展示名称',
@@ -357,6 +441,40 @@ var BENCH_TYPE_MAP = {0:'对标系数价', 1:'对标系数价(1)', 2:'对标价�
 
 function label(map, key) { return map[key] || key; }
 function esc(s) { var d=document.createElement('div');d.textContent=s;return d.innerHTML; }
+function escAttr(s) {
+  return String(s === undefined || s === null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+}
+
+var STRATEGY_FORM_FIELDS = [
+  ['symbol_id','交易对ID symbol_id','number'],
+  ['symbol','交易对代码 symbol','text'],
+  ['show_name','展示名称','text'],
+  ['status','开关 status（0关 1开）','number'],
+  ['maker_tag','账户标记 maker_tag','text'],
+  ['api_agent_host','API 代理地址','text'],
+  ['unilateral_limit','敞单限额','text'],
+  ['hedge_mode','对冲 hedge_mode（0/1）','number'],
+  ['depth_optimization','深度优化（0/1）','number'],
+  ['benchmark_exchange','对标交易所','text'],
+  ['strategy','策略 strategy（数字）','number'],
+  ['benchmark_type','对标方式（数字）','number'],
+  ['trading_gap','Gap% trading_gap','number'],
+  ['contract_ratio','合约系数','number'],
+  ['is_knock','敲单 is_knock（0/1）','number'],
+  ['not_hedge_number','不对冲笔数','number'],
+  ['paving_ratio','铺单比','text'],
+  ['price_step','步长','text'],
+  ['price_precision','价格精度','number'],
+  ['number_precision','数量精度','number'],
+];
+
+function getBoxById(boxId) {
+  var boxes = D.boxes[curPid] || [];
+  for (var i = 0; i < boxes.length; i++) {
+    if (String(boxes[i].box_id) === String(boxId)) return boxes[i];
+  }
+  return null;
+}
 
 async function loadData() {
   stopDepthLive();
@@ -638,29 +756,34 @@ function renderDetail() {
   html += '</div></div>';
 
   html += '<div class="params-card">';
-  html += '<div class="params-title">📋 策略参数</div>';
+  html += '<div class="params-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">📋 策略参数';
+  html += '<span class="card-actions"><button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation();openStrategyForm('+item.pid+')">📝 表单编辑全部</button></span>';
+  html += '</div>';
+  html += '<p style="font-size:11px;color:var(--text3);padding:0 20px 8px;margin:0">点击字段值或 ✏️ 快捷改单字段（保存为数据库原值）；「表单编辑」一次改全表含敲单 JSON。</p>';
   html += '<div class="params-grid">';
-  var paramKeys = ['maker_tag','api_agent_host','unilateral_limit','benchmark_exchange','benchmark_type','strategy','trading_gap','contract_ratio','paving_ratio','price_step','price_precision','number_precision','depth_optimization','hedge_mode','is_knock','not_hedge_number'];
+  var paramKeys = ['symbol_id','symbol','show_name','status','maker_tag','api_agent_host','unilateral_limit','benchmark_exchange','benchmark_type','strategy','trading_gap','contract_ratio','paving_ratio','price_step','price_precision','number_precision','depth_optimization','hedge_mode','is_knock','not_hedge_number'];
   paramKeys.forEach(function(k) {
     var v = item[k];
     var display = fmtDisplay(k, v);
-    html += '<div class="param"><div class="pl">'+label(LIST_LABELS,k)+'</div>';
-    html += '<div class="pv editable" onclick="openListEdit('+item.pid+',\''+k+'\',this)">'+esc(display)+'</div></div>';
+    var rawVal = (v === undefined || v === null) ? '' : String(v);
+    html += '<div class="param"><div class="pl">'+label(LIST_LABELS,k)+' <button type="button" class="btn-icon" title="编辑" onclick="event.stopPropagation();openListEdit('+item.pid+',\''+k+'\',this.parentNode.nextElementSibling)">✏️</button></div>';
+    html += '<div class="pv editable" data-raw="'+escAttr(rawVal)+'" onclick="openListEdit('+item.pid+',\''+k+'\',this)">'+esc(display)+'</div></div>';
   });
   var knockPretty = parseKnockPretty(item.knock_data);
-  html += '<div class="param" style="grid-column:1/-1"><div class="pl">'+label(LIST_LABELS,'knock_data')+'（JSON，点击编辑）</div>';
+  html += '<div class="param" style="grid-column:1/-1"><div class="pl">'+label(LIST_LABELS,'knock_data')+' <button type="button" class="btn-icon" title="编辑 JSON" onclick="event.stopPropagation();openListEdit('+item.pid+',\'knock_data\',this.parentNode.nextElementSibling)">✏️</button>（点击区域编辑）</div>';
   html += '<div class="knock-json" onclick="openListEdit('+item.pid+',\'knock_data\',this)">'+esc(knockPretty)+'</div></div>';
   html += '</div></div>';
 
   html += '<div class="box-card">';
-  html += '<div class="box-title">📦 Box 配置层';
-  html += '<span class="box-count box-count-sell">卖 '+sellBoxes.length+' 层</span>';
-  html += '<span class="box-count box-count-buy">买 '+buyBoxes.length+' 层</span>';
+  html += '<div class="box-title" style="flex-wrap:wrap">📦 Box 配置层';
+  html += '<span class="box-count box-count-sell">ask '+sellBoxes.length+' 层</span>';
+  html += '<span class="box-count box-count-buy">bid '+buyBoxes.length+' 层</span>';
+  html += '<span class="card-actions" style="margin-left:auto"><span style="font-size:11px;color:var(--text3)">单行点 ✏️ 或点单元格编辑</span></span>';
   html += '</div>';
 
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
-    html += '<th>方向</th><th>层</th><th>委笔数</th><th>价格区间</th><th>档位数</th><th>相对中间价%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期时间</th><th>开关</th>';
+    html += '<th>方向</th><th>层</th><th>委笔数</th><th>价格区间</th><th>档位数</th><th>相对中间价%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期时间</th><th>开关</th><th>操作</th>';
     html += '</tr></thead><tbody>';
     boxes.forEach(function(box) {
       var isSell = (box.direction==-1||box.direction=='-1');
@@ -671,19 +794,20 @@ function renderDetail() {
         if (m) pctTxt = pctBandFromPrices(parseFloat(m[1]), parseFloat(m[2]), benchMid);
       }
       html += '<tr>';
-      html += '<td class="'+(isSell?'dir-sell':'dir-buy')+'">'+(isSell?'卖盘':'买盘')+'</td>';
-      html += '<td style="font-weight:700">'+box.dom+'</td>';
-      html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+box.trust_num+'</span>';
+      html += '<td class="'+(isSell?'dir-sell':'dir-buy')+'">'+(isSell?'ask':'bid')+'</td>';
+      html += '<td style="font-weight:700"><span class="editable" data-raw="'+escAttr(String(box.dom))+'" onclick="openBoxEdit('+box.box_id+',\'dom\',this)">'+box.dom+'</span></td>';
+      html += '<td><span class="editable" data-raw="'+escAttr(String(box.trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+box.trust_num+'</span>';
       if (ticks != null) html += ' <span style="color:var(--text3);font-weight:400">/ '+ticks+'</span>';
       html += '</td>';
-      html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(box.price_float)+'</span></td>';
+      html += '<td><span class="editable" data-raw="'+escAttr(String(box.price_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(box.price_float)+'</span></td>';
       html += '<td style="color:var(--purple);font-weight:700">'+(ticks!=null?ticks:'—')+'</td>';
       html += '<td style="font-size:11px;color:var(--text2)">'+esc(pctTxt||'—')+'</td>';
-      html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'number_float\',this)">'+esc(box.number_float)+'</span></td>';
-      html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'change_trust_num\',this)">'+box.change_trust_num+'</span></td>';
-      html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'change_number_float\',this)">'+esc(box.change_number_float)+'</span></td>';
-      html += '<td><span class="editable" onclick="openBoxEdit('+box.box_id+',\'change_survival_time\',this)">'+esc(box.change_survival_time)+'</span></td>';
+      html += '<td><span class="editable" data-raw="'+escAttr(String(box.number_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'number_float\',this)">'+esc(box.number_float)+'</span></td>';
+      html += '<td><span class="editable" data-raw="'+escAttr(String(box.change_trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'change_trust_num\',this)">'+box.change_trust_num+'</span></td>';
+      html += '<td><span class="editable" data-raw="'+escAttr(String(box.change_number_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'change_number_float\',this)">'+esc(box.change_number_float)+'</span></td>';
+      html += '<td><span class="editable" data-raw="'+escAttr(String(box.change_survival_time||''))+'" onclick="openBoxEdit('+box.box_id+',\'change_survival_time\',this)">'+esc(box.change_survival_time)+'</span></td>';
       html += '<td><label class="sw"><input type="checkbox" '+(box.status==1?'checked':'')+' onchange="quickToggle(\'box\','+box.box_id+',this.checked?1:0)"><span class="sl"></span></label></td>';
+      html += '<td><button type="button" class="btn-icon" onclick="event.stopPropagation();openBoxForm('+box.box_id+')">✏️ 整行</button></td>';
       html += '</tr>';
     });
     html += '</tbody></table></div>';
@@ -719,7 +843,7 @@ async function refreshDepthNow() {
     var ourJ = await fetch(DEPTH_OUR + sid).then(function(r){return r.json();});
     _lastOurDepth = ourJ;
     var our = extractOurBook(ourJ);
-    var mid = our.mid || item.benchmark_mid_cache || 0;
+    var mid = our.mid || 0;
     if (!(mid > 0) && _lastBnDepth && _lastBnDepth.bids && _lastBnDepth.bids.length) {
       mid = (parseFloat(_lastBnDepth.bids[0][0])+parseFloat(_lastBnDepth.asks[0][0]))/2;
     }
@@ -784,6 +908,8 @@ function initDepthPanel(item, benchMid) {
 
 // ========== 编辑 ==========
 var editCtx = {};
+var strategyFormCtx = {};
+var boxFormCtx = {};
 
 function openListEdit(pid, field, el) {
   editCtx = {type:'list', pid:pid, field:field};
@@ -801,7 +927,8 @@ function openListEdit(pid, field, el) {
   } else {
     inp.classList.remove('hide');
     ta.classList.remove('show');
-    var cur = el.textContent;
+    var raw = el && el.getAttribute ? el.getAttribute('data-raw') : null;
+    var cur = raw !== null ? raw : String(el.textContent||'');
     if (cur==='—') cur='';
     inp.value = cur;
     setTimeout(function(){ inp.focus(); }, 100);
@@ -815,7 +942,9 @@ function openBoxEdit(boxId, field, el) {
   document.getElementById('editLabel').textContent = label(BOX_LABELS,field);
   document.getElementById('editInput').classList.remove('hide');
   document.getElementById('editTextarea').classList.remove('show');
-  document.getElementById('editInput').value = el.textContent;
+  var raw = el && el.getAttribute ? el.getAttribute('data-raw') : null;
+  var cur = raw !== null ? raw : String(el.textContent||'').trim();
+  document.getElementById('editInput').value = cur;
   document.getElementById('editMask').classList.add('open');
   setTimeout(function(){document.getElementById('editInput').focus();},100);
 }
@@ -873,6 +1002,137 @@ async function quickToggle(type, id, val) {
     toast('✅ 已更新');
     loadData();
   } catch(e) { toast('❌ '+e.message); }
+}
+
+var BOX_FORM_FIELDS = [
+  ['direction','方向 direction（1=bid / -1=ask）','number'],
+  ['dom','层 dom','number'],
+  ['trust_num','委笔数 trust_num','number'],
+  ['price_float','价格区间 price_float','text'],
+  ['number_float','固量区间 number_float','text'],
+  ['change_trust_num','变笔数 change_trust_num','number'],
+  ['change_number_float','变量区间 change_number_float','text'],
+  ['change_survival_time','过期时间 change_survival_time','text'],
+  ['status','开关 status（0关 1开）','number'],
+];
+
+function openStrategyForm(pid) {
+  var item = getItem(pid);
+  if (!item) return;
+  strategyFormCtx = { pid: pid };
+  document.getElementById('sfTitle').textContent = '编辑策略参数 · PID '+pid;
+  var g = document.getElementById('strategyFormGrid');
+  var html = '';
+  STRATEGY_FORM_FIELDS.forEach(function(row) {
+    var k = row[0], lbl = row[1], typ = row[2];
+    var v = item[k];
+    if (v === undefined || v === null) v = '';
+    html += '<div class="form-row"><label>'+esc(lbl)+'</label><input type="'+(typ==='number'?'number':'text')+'" data-field="'+escAttr(k)+'" value="'+escAttr(String(v))+'"></div>';
+  });
+  g.innerHTML = html;
+  var taRow = document.createElement('div');
+  taRow.className = 'form-row';
+  var lab = document.createElement('label');
+  lab.textContent = 'knock_data（JSON）';
+  var ta = document.createElement('textarea');
+  ta.setAttribute('data-field', 'knock_data');
+  ta.rows = 10;
+  ta.value = item.knock_data != null ? String(item.knock_data) : '';
+  taRow.appendChild(lab);
+  taRow.appendChild(ta);
+  g.appendChild(taRow);
+  document.getElementById('strategyFormMask').classList.add('open');
+}
+
+function closeStrategyForm() {
+  document.getElementById('strategyFormMask').classList.remove('open');
+  strategyFormCtx = {};
+}
+
+async function saveStrategyForm() {
+  var pid = strategyFormCtx.pid;
+  if (!pid) return;
+  var btn = document.getElementById('strategyFormSave');
+  btn.disabled = true;
+  btn.textContent = '保存中...';
+  var g = document.getElementById('strategyFormGrid');
+  var fields = {};
+  g.querySelectorAll('[data-field]').forEach(function(inp) {
+    var k = inp.getAttribute('data-field');
+    if (!k) return;
+    fields[k] = inp.value;
+  });
+  if (fields.knock_data !== undefined && String(fields.knock_data).trim()) {
+    try { JSON.parse(fields.knock_data); } catch(e) {
+      toast('❌ knock_data JSON 无效: '+e.message);
+      btn.disabled = false;
+      btn.textContent = '💾 保存全部';
+      return;
+    }
+  }
+  var fd = new FormData();
+  fd.append('action', 'update_list_row');
+  fd.append('pid', pid);
+  fd.append('fields', JSON.stringify(fields));
+  try {
+    var r = await fetch('mm.php', { method: 'POST', body: fd }).then(function(r){ return r.json(); });
+    if (!r.ok) throw new Error(r.error);
+    toast('✅ 策略参数已保存');
+    closeStrategyForm();
+    loadData();
+  } catch(e) { toast('❌ '+e.message); }
+  btn.disabled = false;
+  btn.textContent = '💾 保存全部';
+}
+
+function openBoxForm(boxId) {
+  var box = getBoxById(boxId);
+  if (!box) { toast('未找到 Box'); return; }
+  boxFormCtx = { box_id: boxId };
+  document.getElementById('bfTitle').textContent = '编辑 Box #'+boxId+' · PID '+String(box.pid);
+  var g = document.getElementById('boxFormGrid');
+  var html = '';
+  BOX_FORM_FIELDS.forEach(function(row) {
+    var k = row[0], lbl = row[1], typ = row[2];
+    var v = box[k];
+    if (v === undefined || v === null) v = '';
+    html += '<div class="form-row"><label>'+esc(lbl)+'</label><input type="'+(typ==='number'?'number':'text')+'" data-field="'+escAttr(k)+'" value="'+escAttr(String(v))+'"></div>';
+  });
+  g.innerHTML = html;
+  document.getElementById('boxFormMask').classList.add('open');
+}
+
+function closeBoxForm() {
+  document.getElementById('boxFormMask').classList.remove('open');
+  boxFormCtx = {};
+}
+
+async function saveBoxForm() {
+  var bid = boxFormCtx.box_id;
+  if (!bid) return;
+  var btn = document.getElementById('boxFormSave');
+  btn.disabled = true;
+  btn.textContent = '保存中...';
+  var g = document.getElementById('boxFormGrid');
+  var fields = {};
+  g.querySelectorAll('[data-field]').forEach(function(inp) {
+    var k = inp.getAttribute('data-field');
+    if (!k) return;
+    fields[k] = inp.value;
+  });
+  var fd = new FormData();
+  fd.append('action', 'update_box_row');
+  fd.append('box_id', bid);
+  fd.append('fields', JSON.stringify(fields));
+  try {
+    var r = await fetch('mm.php', { method: 'POST', body: fd }).then(function(r){ return r.json(); });
+    if (!r.ok) throw new Error(r.error);
+    toast('✅ Box 已保存');
+    closeBoxForm();
+    loadData();
+  } catch(e) { toast('❌ '+e.message); }
+  btn.disabled = false;
+  btn.textContent = '💾 保存';
 }
 
 function toast(msg) {
