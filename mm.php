@@ -385,8 +385,8 @@ html,body{
         <div class="sidebar-depth-scan">
           <div class="sds-title">深度偏离（仅手动 · 对标 Binance）</div>
           <div class="sds-target-row">
-            <label class="sds-target-lbl" for="depthDevBnTargetPct" title="±10% 价格带内，铺单累计深度相对币安的目标占比；检测时与此比较，偏差超过 10 个百分点标红">对标币安目标</label>
-            <input type="number" id="depthDevBnTargetPct" class="sds-target-inp" min="0" max="100" step="1" value="30" inputmode="numeric" oninput="onDepthDevBnTargetInput()" title="例如 30 表示希望铺单深度达到币安同带的约 30%">
+            <label class="sds-target-lbl" for="depthDevBnTargetPct" title="±10% 价格带内，Axon 累计深度相对币安的目标占比；检测时与此比较，偏差超过 10 个百分点标红">对标币安目标</label>
+            <input type="number" id="depthDevBnTargetPct" class="sds-target-inp" min="0" max="100" step="1" value="30" inputmode="numeric" oninput="onDepthDevBnTargetInput()" title="例如 30 表示希望 Axon 深度达到币安同带的约 30%">
             <span class="sds-target-unit">%</span>
           </div>
           <button type="button" class="btn-depth-scan" id="btnDepthDeviationScan" onclick="runManualDepthDeviationScan()" title="顺序请求每条策略 depth；列表展示「对币安」实际占比 %，与上方目标相差 &gt;10 个百分点则标红">±10% 价带 · 一键检测全部</button>
@@ -402,7 +402,7 @@ html,body{
         <input type="text" id="cfgExchangePriceList" class="sac-inp" autocomplete="off">
         <label class="sac-lbl">Binance depth 代理前缀</label>
         <input type="text" id="cfgBnProxy" class="sac-inp" placeholder="index.php?proxy=bn_depth&symbol=" autocomplete="off">
-        <p class="sac-hint">铺单 depth：mm_api + <code>?proxy=depth&amp;symbol_id=</code>。币安簿：浏览器连 <code>wss://stream.binance.com</code> 的 <code>@depth</code> 增量；首次仍用本代理拉 REST 快照（5000 档），成功后不再用 REST 刷新币安侧。</p>
+        <p class="sac-hint">Axon depth：mm_api + <code>?proxy=depth&amp;symbol_id=</code>。币安簿：浏览器连 <code>wss://stream.binance.com</code> 的 <code>@depth</code> 增量；首次仍用本代理拉 REST 快照（5000 档），成功后不再用 REST 刷新币安侧。</p>
         <button type="button" class="btn btn-ghost sac-btn" onclick="saveMmEndpointConfig()">保存并应用</button>
       </div>
       <div class="sidebar-list" id="sidebarList">
