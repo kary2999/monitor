@@ -331,6 +331,9 @@ html,body{
 .box-depth-opt-tbl thead .chk input{vertical-align:middle}
 .box-depth-opt-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px;align-items:center}
 .box-depth-opt-actions .btn{font-size:10px;padding:4px 10px}
+.box-opt-nobatch-hint{font-size:9px;color:var(--text3);margin:0 0 8px;line-height:1.45;max-width:720px}
+.box-depth-opt-tbl tr.box-opt-row-nobatch{background:rgba(148,163,184,.08)}
+.box-depth-opt-tbl tr.box-opt-row-nobatch td.chk input:disabled{opacity:.5;cursor:not-allowed}
 .btn-icon-only{min-width:32px;padding:4px 8px;font-size:14px;line-height:1}
 .box-tbl .ticks-inline{font-size:9px;color:var(--purple);font-weight:700;margin-left:4px;font-variant-numeric:tabular-nums}
 .ws-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--text3);margin-left:6px;vertical-align:middle}

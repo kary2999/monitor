@@ -1809,6 +1809,12 @@ function onDepthGoalPctInput() {
   updateDepthOptimizationHints();
 }
 
+/** 第 1、2 层近盘，禁止「应用选中/全部应用」批量写库，仅能手改，避免盘口剧变、空档 */
+function boxDomIsProtectedBatch(dom) {
+  var n = parseFloat(dom);
+  return isFinite(n) && (n === 1 || n === 2);
+}
+
 /** 固量优化表重绘前保存已勾选 box_id，重绘后恢复（避免深度轮询清空选择） */
 function snapshotBoxOptSelections() {
   var panel = document.getElementById('boxDepthOptPanel');
@@ -1826,19 +1832,22 @@ function applyBoxOptSelections(sel) {
   if (!sel || !sel.ids || sel.ids.size === 0) return;
   var panel = document.getElementById('boxDepthOptPanel');
   if (!panel) return;
-  var n = 0, m = 0;
+  var nEn = 0, mCk = 0;
   panel.querySelectorAll('tbody tr[data-box-id]').forEach(function(tr) {
     var id = tr.getAttribute('data-box-id');
     var c = tr.querySelector('.box-opt-chk');
     if (!id || !c) return;
-    n++;
-    if (sel.ids.has(String(id))) {
-      c.checked = true;
-      m++;
+    if (c.disabled) {
+      c.checked = false;
+      return;
     }
+    nEn++;
+    var on = sel.ids.has(String(id));
+    c.checked = on;
+    if (on) mCk++;
   });
   var allEl = panel.querySelector('#boxOptChkAll');
-  if (allEl && n > 0) allEl.checked = m === n;
+  if (allEl && nEn > 0) allEl.checked = mCk === nEn;
 }
 
 /**
@@ -1933,7 +1942,7 @@ function updateDepthOptimizationHints() {
   var tbl = '';
   var hdTip = MM_BRAND_OUR + '/币安：默认统计该层方向在绝对价区间内的 USDT；若本侧为 0 且带 *，表示区间内买卖两侧合计。'
     + ' k = 「深度目标占比」÷ 当前 ±1% ' + MM_BRAND_OUR + '/币安较小侧占比；建议固量 ≈ 原固量×k，经 5/10 友好进位并按 number_precision 量化。'
-    + ' 应用选中/全部应用会同时写入 number_float 与 change_number_float。一单一档粗算约 400～850 笔。';
+    + ' 应用选中/全部应用会同时写入 number_float 与 change_number_float（第 1、2 层除外，见下）。一单一档粗算约 400～850 笔。';
   tbl += '<div class="box-depth-opt-hd" title="'+escAttr(hdTip)+'">';
   tbl += '📐 <b>固量优化</b> ';
   tbl += '<span class="box-opt-kpill" role="button" tabindex="0" onclick="openBoxOptKHelp(event)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openBoxOptKHelp(event);}">k≈'+esc(k.toFixed(3))+'</span> ';
@@ -1943,6 +1952,7 @@ function updateDepthOptimizationHints() {
   tbl += '<button type="button" class="btn btn-primary" onclick="applyBoxOptSuggestions(\'selected\')">应用选中</button>';
   tbl += '<button type="button" class="btn btn-ghost" onclick="applyBoxOptSuggestions(\'all\')">全部应用</button>';
   tbl += '</div>';
+  tbl += '<p class="box-opt-nobatch-hint">第 <b>1</b>、<b>2</b> 层不参与批量更新，复选框已禁用，请通过 Box 表或编辑逐行手动改固量。<b>原因：</b>近盘两档一次性改动过大容易造成盘口空档。</p>';
   tbl += '<table class="box-depth-opt-tbl"><thead><tr>';
   tbl += '<th class="chk"><input type="checkbox" id="boxOptChkAll" title="全选" onchange="toggleBoxOptSelectAll(this.checked)"></th>';
   tbl += '<th>层</th><th>向</th><th title="该侧在绝对价区间内的 USDT；* 见表头说明">'+esc(MM_BRAND_OUR)+' USDT</th><th title="该侧在绝对价区间内的 USDT；* 见表头说明">币安 USDT</th><th>固量</th><th title="建议区间 + 理论档位数 + '+escAttr(MM_BRAND_OUR)+' 该侧委托量（币）">→ 建议</th>';
@@ -1965,9 +1975,10 @@ function updateDepthOptimizationHints() {
     }
     var sugBody = '<div class="sug-val">'+esc(nf || '—')+'</div>';
     if (sugExtra.length) sugBody += '<div class="sug-extra">'+sugExtra.join(' · ')+'</div>';
-    tbl += '<tr data-box-id="' + escAttr(String(box.box_id)) + '">';
-    tbl += '<td class="chk"><input type="checkbox" class="box-opt-chk"></td>';
-    tbl += '<td>' + esc(String(box.dom)) + '</td><td>' + dir + '</td>';
+    var noBatch = boxDomIsProtectedBatch(box.dom);
+    tbl += '<tr data-box-id="' + escAttr(String(box.box_id)) + '" class="' + (noBatch ? 'box-opt-row-nobatch' : '') + '">';
+    tbl += '<td class="chk"><input type="checkbox" class="box-opt-chk"' + (noBatch ? ' disabled title="第 1、2 层仅能手改，禁止批量应用（防盘口空档）"' : '') + '></td>';
+    tbl += '<td' + (noBatch ? ' title="本层禁止批量应用，请手动改"' : '') + '>' + esc(String(box.dom)) + '</td><td>' + dir + '</td>';
     tbl += '<td class="mono" title="'+escAttr(ourDisp.title)+'">' + esc(ourDisp.s) + '</td>';
     tbl += '<td class="mono" title="'+escAttr(bnDisp.title)+'">' + esc(bnDisp.s) + '</td>';
     tbl += '<td class="mono">' + esc(String(box.number_float || '—')) + '</td>';
@@ -1981,6 +1992,7 @@ function updateDepthOptimizationHints() {
 
 function toggleBoxOptSelectAll(checked) {
   document.querySelectorAll('#boxDepthOptPanel .box-opt-chk').forEach(function(c) {
+    if (c.disabled) return;
     c.checked = !!checked;
   });
 }
@@ -1993,6 +2005,7 @@ async function applyBoxOptSuggestions(mode) {
   rows.forEach(function(tr) {
     var id = tr.getAttribute('data-box-id');
     var cb = tr.querySelector('.box-opt-chk');
+    if (cb && cb.disabled) return;
     if (mode === 'selected' && (!cb || !cb.checked)) return;
     var cell = tr.querySelector('[data-sug-nf]');
     var sug = cell ? String(cell.getAttribute('data-sug-nf') || '').trim() : '';
