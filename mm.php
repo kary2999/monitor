@@ -336,6 +336,9 @@ html,body{
 .box-depth-opt-tbl tr.box-opt-row-nobatch td.chk input:disabled{opacity:.5;cursor:not-allowed}
 .btn-icon-only{min-width:32px;padding:4px 8px;font-size:14px;line-height:1}
 .box-tbl .ticks-inline{font-size:9px;color:var(--purple);font-weight:700;margin-left:4px;font-variant-numeric:tabular-nums}
+.box-tbl .box-depth-hit{display:inline-block;margin-left:6px;margin-top:2px;padding:1px 5px;border-radius:4px;font-size:8px;font-weight:800;color:var(--text2);background:var(--bg3);border:1px solid var(--border2);vertical-align:middle;white-space:nowrap}
+.box-tbl .box-depth-hit-warn{color:var(--red);background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.22)}
+.box-tbl .box-depth-hit-ok{color:var(--green);background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.18)}
 .ws-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--text3);margin-left:6px;vertical-align:middle}
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 .ws-dot.err{background:var(--red)}

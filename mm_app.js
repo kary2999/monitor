@@ -1427,6 +1427,95 @@ function normDepthRows(arr, limit) {
   }).filter(function(r) { return r[0] > 0 && r[1] > 0; });
 }
 
+/** 自主 depth 原始委托行（优先 data.depth.bid/ask 对象数组；否则退化为 asks/bids） */
+var DEPTH_ORDER_ROWS_CAP = 20000;
+
+function depthOrderRowPrice(r) {
+  if (r == null) return NaN;
+  if (Array.isArray(r)) return parseFloat(r[0]);
+  var p = r.price != null ? r.price : r.Price;
+  return parseFloat(p != null ? p : 0);
+}
+
+function extractDepthOrderRows(d) {
+  if (!d || !depthListResponseOk(d)) return { bids: [], asks: [] };
+  var data = d.data;
+  if (!data) return { bids: [], asks: [] };
+  var rawAsk = (data.depth && data.depth.ask && data.depth.ask.length) ? data.depth.ask : (data.asks || []);
+  var rawBid = (data.depth && data.depth.bid && data.depth.bid.length) ? data.depth.bid : (data.bids || []);
+  return {
+    bids: (rawBid || []).slice(0, DEPTH_ORDER_ROWS_CAP),
+    asks: (rawAsk || []).slice(0, DEPTH_ORDER_ROWS_CAP)
+  };
+}
+
+/** 统计指定侧委托中，成交价落在 [loStr,hiStr]（绝对价，闭区间）的条数 */
+function countDepthOrdersInAbsRange(sideRows, loStr, hiStr) {
+  var lo = parseFloat(loStr), hi = parseFloat(hiStr);
+  if (!isFinite(lo) || !isFinite(hi)) return null;
+  var a = Math.min(lo, hi), b = Math.max(lo, hi);
+  var cnt = 0;
+  (sideRows || []).forEach(function(r) {
+    var p = depthOrderRowPrice(r);
+    if (!isFinite(p) || p <= 0) return;
+    if (p >= a && p <= b) cnt++;
+  });
+  return cnt;
+}
+
+/**
+ * 仅更新 Box 表「委笔数」旁命中数，不触发 renderDetail。
+ * 依赖 _lastOurDepth 与当前对标价计算各层绝对区间。
+ */
+function updateBoxTableDepthHits() {
+  var item = getItem(curPid);
+  var tb = document.querySelector('#detail .box-tbl tbody');
+  if (!item || !tb) return;
+  var d = _lastOurDepth;
+  var orows = extractDepthOrderRows(d);
+  var ep = getEpEntry(item.symbol_id);
+  var benchMidStr = ep ? pickBenchMidStr(ep, item.benchmark_exchange) : '';
+  var boxes = D.boxes[item.pid] || [];
+  var hasDepth = depthListResponseOk(d);
+  boxes.forEach(function(box) {
+    var bid = String(box.box_id);
+    var el = tb.querySelector('.box-depth-hit[data-box-id="' + bid.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"]');
+    if (!el) return;
+    var spread = realAbsoluteSpreadFromPriceFloat(box.price_float, benchMidStr);
+    if (!hasDepth) {
+      el.textContent = '—';
+      el.title = '尚无有效自主 depth 响应，请刷新深度';
+      el.classList.remove('box-depth-hit-warn', 'box-depth-hit-ok');
+      return;
+    }
+    if (!spread || !spread.loAbs || !spread.hiAbs) {
+      el.textContent = '—';
+      el.title = '无法计算本层绝对价区间（需有效对标 Mid 与 price_float）';
+      el.classList.remove('box-depth-hit-warn', 'box-depth-hit-ok');
+      return;
+    }
+    var side = (box.direction == 1 || box.direction == '1') ? 'bid' : 'ask';
+    var rawRows = side === 'bid' ? orows.bids : orows.asks;
+    var n = countDepthOrdersInAbsRange(rawRows, spread.loAbs, spread.hiAbs);
+    if (n == null) {
+      el.textContent = '—';
+      el.title = '';
+      return;
+    }
+    el.textContent = String(n);
+    var cfg = parseInt(String(box.trust_num || '').trim(), 10);
+    var sideLab = side === 'bid' ? '买' : '卖';
+    el.title = '自主 depth（data.depth.' + (side === 'bid' ? 'bid' : 'ask') + '）中，' + sideLab + '侧委托价落在绝对区间 ['
+      + spread.loAbs + ', ' + spread.hiAbs + '] 的笔数：' + n
+      + '。与配置委笔数对比；无 depth 子结构时退化为 asks/bids 档条计数。';
+    el.classList.remove('box-depth-hit-warn', 'box-depth-hit-ok');
+    if (isFinite(cfg) && cfg > 0) {
+      if (n < cfg) el.classList.add('box-depth-hit-warn');
+      else if (n >= cfg) el.classList.add('box-depth-hit-ok');
+    }
+  });
+}
+
 /** 铺单 depth 接口常见 status 为数字 200 或字符串 "200"，严格 === 会导致整簿为空 */
 function depthListResponseOk(d) {
   if (!d || d.data == null) return false;
@@ -1614,7 +1703,7 @@ function renderDetail() {
 
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
-    html += '<th>方向</th><th>层</th><th>委笔数</th><th>价格区间<br><span class="th-sub">真实波动价（精度'+esc(String(pricePrecUi))+'）</span></th><th>相对 Mid%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th></th>';
+    html += '<th>方向</th><th>层</th><th>委笔数<br><span class="th-sub">deep 命中 / 配置</span></th><th>价格区间<br><span class="th-sub">真实波动价（精度'+esc(String(pricePrecUi))+'）</span></th><th>相对 Mid%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th></th>';
     html += '</tr></thead><tbody>';
     boxesOrdered.forEach(function(box) {
       var isSell = (box.direction==-1||box.direction=='-1');
@@ -1629,7 +1718,8 @@ function renderDetail() {
       html += '<td class="'+(isSell?'dir-sell':'dir-buy')+'">'+(isSell?'Sell':'Buy')+'</td>';
       html += '<td style="font-weight:700"><span class="editable" data-raw="'+escAttr(String(box.dom))+'" onclick="openBoxEdit('+box.box_id+',\'dom\',this)">'+box.dom+'</span></td>';
       html += '<td class="trust-ticks-cell"><span class="editable" data-raw="'+escAttr(String(box.trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'trust_num\',this)">'+esc(String(box.trust_num))+'</span>';
-      html += '<span class="ticks-inline" title="步长 '+esc(tickStr)+'">'+(ticks!=null?' '+ticks:'')+'</span></td>';
+      html += '<span class="ticks-inline" title="步长 '+esc(tickStr)+'">'+(ticks!=null?' '+ticks:'')+'</span>';
+      html += '<span class="box-depth-hit" data-box-id="'+escAttr(String(box.box_id))+'" title="刷新深度后更新：自主 depth 委托落在本层绝对价区间的笔数">—</span></td>';
       html += '<td class="price-float-cell price-stack-cell">';
       html += '<div class="price-stack-row"><span class="editable" data-raw="'+escAttr(String(box.price_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'price_float\',this)">'+esc(priceLine)+'</span></div>';
       if (spread && spread.loAbs && spread.hiAbs) {
@@ -2040,6 +2130,7 @@ async function applyBoxOptSuggestions(mode) {
 async function refreshDepthNow() {
   var item = getItem(curPid);
   if (!item) return;
+  var depthRefreshPid = item.pid;
   var sid = item.symbol_id;
   var bnSym = String(item.symbol||'').replace(/_/g,'').toUpperCase();
   var bnBids = [], bnAsks = [];
@@ -2149,6 +2240,9 @@ async function refreshDepthNow() {
     toast('深度加载失败: '+e.message);
     var meta = document.getElementById('depthBookMeta');
     if (meta) meta.innerHTML = '<span class="depth-meta-muted">深度加载失败</span>';
+  } finally {
+    var itD = getItem(curPid);
+    if (itD && itD.pid == depthRefreshPid) updateBoxTableDepthHits();
   }
 }
 
