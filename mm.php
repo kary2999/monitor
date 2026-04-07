@@ -1,6 +1,7 @@
 <?php
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
 require_once __DIR__ . '/acl_check.php';
+require_once __DIR__ . '/panel_tabs.php';
 session_start();
 $aclPerm = checkIpPermission();
 ?>
@@ -361,16 +362,7 @@ html,body{
 </head>
 <body>
 
-<div class="tab-nav">
-  <a href="index.php">📊 铺单监控</a>
-  <a href="services.php">🖥 业务服务监控</a>
-  <a href="tools.php">🛠 工具箱</a>
-  <a href="skills.php">🔌 Skills</a>
-  <a href="mysql.php">🗄️ MySQL</a>
-  <a href="/golang/">🐹 Go学习</a>
-  <a href="mm.php" class="active">⚙️ 现货深度铺单配置</a>
-  <?php if ($aclPerm['is_root']): ?><a href="acl.php">🔐 权限管理</a><?php endif; ?>
-</div>
+<?php render_panel_tabs('mm', $aclPerm); ?>
 
 <div class="page">
   <div class="toolbar">

@@ -1,6 +1,7 @@
 <?php
 // ===================== 访问控制（纯 IP 白名单）=====================
 require_once __DIR__ . '/acl_check.php';
+require_once __DIR__ . '/panel_tabs.php';
 session_start();
 
 $aclPerm = checkIpPermission();
@@ -238,15 +239,7 @@ tr.row-err {background:rgba(248,81,73,.06)}
 <body>
 
 <!-- TAB NAV -->
-<div class="tab-nav">
-  <a href="index.php">📊 铺单监控</a>
-  <a href="services.php" class="active">🖥 业务服务监控</a>
-  <a href="tools.php">🛠 工具箱</a>
-  <a href="skills.php">🔌 Skills</a>
-  <a href="mysql.php">🗄️ MySQL</a>
-  <a href="/golang/">🐹 Go学习</a>
-  <a href="mm.php">⚙️ 现货深度铺单配置</a>
-</div>
+<?php render_panel_tabs('services', $aclPerm); ?>
 
 <!-- TOP BAR -->
 <div class="topbar">

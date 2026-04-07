@@ -31,6 +31,41 @@ body {
   font-size: 13px;
 }
 
+/* 与 monitor 面板统一的顶栏选项卡（panel_tabs.php） */
+.tab-nav {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+}
+.tab-nav::-webkit-scrollbar {
+  display: none;
+}
+.tab-nav a {
+  flex-shrink: 0;
+  padding: 12px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text2);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  transition: 0.15s;
+  white-space: nowrap;
+}
+.tab-nav a:hover {
+  color: var(--text);
+}
+.tab-nav a.active {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+
 .tt-page {
   max-width: 1280px;
   margin: 0 auto;

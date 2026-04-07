@@ -6,6 +6,10 @@
 session_start();
 header('Content-Type: text/html; charset=utf-8');
 
+require_once __DIR__ . '/acl_check.php';
+require_once __DIR__ . '/panel_tabs.php';
+$aclPerm = checkIpPermission();
+
 $ACL_FILE = __DIR__ . '/acl.json';
 
 function getClientIp(): string {
@@ -129,9 +133,16 @@ tr:hover td{background:var(--bg3)}
 .stat-card{background:var(--bg3);border-radius:10px;padding:16px;text-align:center}
 .stat-num{font-size:28px;font-weight:700;color:var(--blue)}
 .stat-label{font-size:12px;color:var(--text2);margin-top:4px}
+.tab-nav{background:var(--bg2);border-bottom:1px solid var(--border);display:flex;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:150}
+.tab-nav::-webkit-scrollbar{display:none}
+.tab-nav a{flex-shrink:0;padding:12px 18px;font-size:13px;font-weight:600;color:var(--text2);text-decoration:none;border-bottom:2px solid transparent;transition:.15s;white-space:nowrap}
+.tab-nav a.active{color:var(--blue);border-color:var(--blue)}
+.tab-nav a:hover{color:var(--text)}
 </style>
 </head>
 <body>
+
+<?php render_panel_tabs('acl', $aclPerm); ?>
 
 <div class="header">
   <h1>🔐 IP 权限管理</h1>

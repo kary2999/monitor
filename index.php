@@ -1,6 +1,7 @@
 <?php
 // ===================== 访问控制（纯 IP 白名单）=====================
 require_once __DIR__ . '/acl_check.php';
+require_once __DIR__ . '/panel_tabs.php';
 session_start();
 
 // ACL 权限检查
@@ -687,16 +688,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 <body>
 
 <!-- TAB NAV -->
-<div class="tab-nav">
-  <a href="index.php" class="active">📊 铺单监控</a>
-  <a href="services.php">🖥 业务服务监控</a>
-  <a href="tools.php">🛠 工具箱</a>
-  <a href="skills.php">🔌 Skills</a>
-  <a href="mysql.php">🗄️ MySQL</a>
-  <a href="/golang/">🐹 Go学习</a>
-  <a href="mm.php">⚙️ 现货深度铺单配置</a>
-  <?php if ($aclPerm['is_root']): ?><a href="acl.php">🔐 权限管理</a><?php endif; ?>
-</div>
+<?php render_panel_tabs('index', $aclPerm); ?>
 
 <!-- TOP BAR -->
 <div class="topbar">

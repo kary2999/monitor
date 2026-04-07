@@ -1,6 +1,7 @@
 <?php
 // ===================== 访问控制（纯 IP 白名单）=====================
 require_once __DIR__ . '/acl_check.php';
+require_once __DIR__ . '/panel_tabs.php';
 session_start();
 
 $aclPerm = checkIpPermission();
@@ -173,15 +174,7 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,Blink
 
 <div class="topbar">
   <div class="brand">🤖 OpenClaw</div>
-  <div class="nav">
-    <a href="/monitor/">📊 铺单监控</a>
-    <a href="/monitor/services.php">🖥 业务服务监控</a>
-    <a href="/monitor/tools.php">🛠 工具箱</a>
-    <a href="/monitor/skills.php" class="active">🔌 Skills</a>
-    <a href="/monitor/mysql.php">🗄️ MySQL</a>
-    <a href="/golang/">🐹 Go学习</a>
-    <a href="mm.php">⚙️ 现货深度铺单配置</a>
-  </div>
+  <?php render_panel_tabs('skills', $aclPerm, 'nav'); ?>
 </div>
 
 <div class="main">
