@@ -4,7 +4,7 @@
  */
 var MM_CFG = typeof window !== 'undefined' && window.MM_CONFIG ? window.MM_CONFIG : {};
 var MM_API = MM_CFG.apiUrl || 'mm_api.php';
-var EXCHANGE_PRICE_LIST = MM_CFG.exchangePriceList || 'https://app.hxexchge.com/spot/read/debug/exchangePriceList';
+var EXCHANGE_PRICE_LIST = MM_CFG.exchangePriceList || 'https://app.nn88zl.com/spot/read/debug/exchangePriceList';
 var DEPTH_OUR = MM_CFG.depthOurPrefix || (MM_API + '?proxy=depth&symbol_id=');
 var BN_PROXY = MM_CFG.bnProxy || 'index.php?proxy=bn_depth&symbol=';
 /** 与 index.php?proxy=bn_depth 请求的 limit 一致（币安 REST 快照单次最大 5000；之后靠 WS 增量维护） */
@@ -43,7 +43,7 @@ function loadMmEndpointOverridesFromStorage() {
 
 loadMmEndpointOverridesFromStorage();
 
-/** 对标价：始终浏览器直连该 URL，不经 mm_api 转发；优先用侧栏输入框（未填则用已保存/默认） */
+/** 侧栏输入非空则覆盖；否则用 localStorage / MM_CONFIG 默认（nn88zl） */
 function getExchangePriceListUrl() {
   try {
     var el = document.getElementById('cfgExchangePriceList');
@@ -57,7 +57,12 @@ function initMmEndpointSidebarForm() {
   var i2 = document.getElementById('cfgExchangePriceList');
   var i3 = document.getElementById('cfgBnProxy');
   if (i1) i1.value = MM_API;
-  if (i2) i2.value = EXCHANGE_PRICE_LIST;
+  if (i2) {
+    try {
+      var epSaved = localStorage.getItem('mm_cfg_exchange_price_list');
+      i2.value = epSaved && String(epSaved).trim() ? String(epSaved).trim() : '';
+    } catch (e2) { i2.value = ''; }
+  }
   if (i3) i3.value = BN_PROXY;
 }
 
@@ -73,7 +78,7 @@ function saveMmEndpointConfig() {
   else localStorage.removeItem('mm_cfg_bn_proxy');
   loadMmEndpointOverridesFromStorage();
   initMmEndpointSidebarForm();
-  toast('✅ 已保存：mm_api / Binance 代理走新地址；exchangePriceList 本为浏览器直连，刷新对标即用输入框 URL');
+  toast('✅ 接口已保存并生效');
 }
 
 /**
