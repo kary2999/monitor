@@ -38,8 +38,19 @@ function getClientIpForAcl(): string {
  */
 function checkIpPermission(?string $ip = null): array {
     $acl = loadAclConfig();
+    // 默认不校验 IP；若需在 acl.json 中开启白名单，设置 "require_ip_acl": true
+    if (empty($acl['require_ip_acl'])) {
+        return [
+            'allowed' => true,
+            'role' => 'root',
+            'tools' => ['*'],
+            'name' => 'open',
+            'is_root' => true,
+        ];
+    }
+
     $ip = $ip ?? getClientIpForAcl();
-    
+
     // 检查是否在权限列表中
     if (isset($acl['permissions'][$ip])) {
         $perm = $acl['permissions'][$ip];

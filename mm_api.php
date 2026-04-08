@@ -1,36 +1,141 @@
 <?php
 /**
- * 现货深度铺单 — 纯 JSON 接口 + depth 代理（与 mm.php 页面分离，改 UI 不动本文件）
+ * 现货深度铺单 — 纯 JSON 接口 + depth / exchangePriceList 服务端中转
  *
  * price_float 等若用 MySQL FLOAT/DOUBLE 会丢精度，建议 VARCHAR 或 DECIMAL(38,18)。
  */
 require_once __DIR__ . '/acl_check.php';
 session_start();
-$aclPerm = checkIpPermission();
 
-if (!$aclPerm['allowed']) {
-    if (isset($_GET['proxy']) || ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action']))) {
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['ok' => false, 'error' => '无访问权限'], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
+function mmEndpointsPath(): string
+{
+    return __DIR__ . '/mm_endpoints.json';
 }
 
-if (isset($_GET['proxy']) && $_GET['proxy'] === 'depth' && isset($_GET['symbol_id'])) {
-    $sid = preg_replace('/[^0-9]/', '', $_GET['symbol_id']);
-    $url = 'https://app.nn88zl.com/spot/read/debug/depth?symbol_id=' . $sid;
+/** @return array<string, string> */
+function mmReadEndpoints(): array
+{
+    $p = mmEndpointsPath();
+    if (!is_file($p)) {
+        return [];
+    }
+    $j = json_decode((string) file_get_contents($p), true);
+    return is_array($j) ? $j : [];
+}
+
+function mmValidateHttpUrl(string $raw): ?string
+{
+    $s = trim($raw);
+    if ($s === '') {
+        return null;
+    }
+    $p = parse_url($s);
+    if (!$p || empty($p['scheme']) || empty($p['host'])) {
+        return null;
+    }
+    $sc = strtolower((string) $p['scheme']);
+    if (!in_array($sc, ['http', 'https'], true)) {
+        return null;
+    }
+    return $s;
+}
+
+function mmCurlGet(string $url, int $timeout = 15): string
+{
     $ch = curl_init();
     curl_setopt_array($ch, [
         CURLOPT_URL            => $url,
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 15,
+        CURLOPT_TIMEOUT        => $timeout,
         CURLOPT_SSL_VERIFYPEER => false,
-        CURLOPT_USERAGENT      => 'Mozilla/5.0',
+        CURLOPT_USERAGENT      => 'Mozilla/5.0 (mm_api proxy)',
     ]);
     $body = curl_exec($ch);
     curl_close($ch);
+    return is_string($body) ? $body : '';
+}
+
+/**
+ * Axon depth 上游：环境变量 > mm_endpoints.json > acl.json > 默认
+ */
+function mmResolveDepthUpstreamBase(): string
+{
+    $env = getenv('MM_DEPTH_UPSTREAM');
+    if (is_string($env) && trim($env) !== '') {
+        return rtrim(trim($env), '?&');
+    }
+    $end = mmReadEndpoints();
+    if (!empty($end['depth_upstream']) && is_string($end['depth_upstream'])) {
+        $v = mmValidateHttpUrl($end['depth_upstream']);
+        if ($v !== null) {
+            return rtrim($v, '?&');
+        }
+    }
+    $file = __DIR__ . '/acl.json';
+    if (is_file($file)) {
+        $acl = json_decode((string) file_get_contents($file), true);
+        if (!empty($acl['depth_upstream']) && is_string($acl['depth_upstream'])) {
+            $v = mmValidateHttpUrl($acl['depth_upstream']);
+            if ($v !== null) {
+                return rtrim($v, '?&');
+            }
+        }
+    }
+    return 'https://app.nn88zl.com/spot/read/debug/depth';
+}
+
+/** exchangePriceList 完整 URL：环境变量 > mm_endpoints.json > acl > 默认 */
+function mmResolveExchangePriceListUrl(): string
+{
+    $env = getenv('MM_EXCHANGE_PRICE_LIST');
+    if (is_string($env) && trim($env) !== '') {
+        $v = mmValidateHttpUrl($env);
+        if ($v !== null) {
+            return $v;
+        }
+    }
+    $end = mmReadEndpoints();
+    if (!empty($end['exchange_price_list']) && is_string($end['exchange_price_list'])) {
+        $v = mmValidateHttpUrl($end['exchange_price_list']);
+        if ($v !== null) {
+            return $v;
+        }
+    }
+    $file = __DIR__ . '/acl.json';
+    if (is_file($file)) {
+        $acl = json_decode((string) file_get_contents($file), true);
+        foreach (['exchange_price_list', 'exchangePriceList'] as $k) {
+            if (!empty($acl[$k]) && is_string($acl[$k])) {
+                $v = mmValidateHttpUrl($acl[$k]);
+                if ($v !== null) {
+                    return $v;
+                }
+            }
+        }
+    }
+    return 'https://app.nn88zl.com/spot/read/debug/exchangePriceList';
+}
+
+if (isset($_GET['mm_meta']) && $_GET['mm_meta'] === 'endpoints') {
     header('Content-Type: application/json; charset=utf-8');
-    echo $body ?: '{"status":-1,"msg":"fetch failed"}';
+    echo json_encode(['ok' => true, 'endpoints' => mmReadEndpoints()], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (isset($_GET['proxy']) && $_GET['proxy'] === 'depth' && isset($_GET['symbol_id'])) {
+    $sid = preg_replace('/[^0-9]/', '', $_GET['symbol_id']);
+    $url = mmResolveDepthUpstreamBase() . '?symbol_id=' . rawurlencode($sid);
+    $body = mmCurlGet($url);
+    header('Content-Type: application/json; charset=utf-8');
+    echo $body !== '' ? $body : '{"status":-1,"msg":"fetch failed"}';
+    exit;
+}
+
+if (isset($_GET['proxy']) && $_GET['proxy'] === 'exchange_price_list') {
+    $url = mmResolveExchangePriceListUrl();
+    $body = mmCurlGet($url, 20);
+    header('Content-Type: application/json; charset=utf-8');
+    echo $body !== '' ? $body : '{"status":-1,"msg":"fetch failed"}';
     exit;
 }
 
@@ -53,9 +158,59 @@ function getMMPdo(): PDO {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
     header('Content-Type: application/json; charset=utf-8');
+    $action = $_POST['action'];
+
+    if ($action === 'save_mm_endpoints') {
+        $cur = mmReadEndpoints();
+        $rawD = trim((string) ($_POST['depth_upstream'] ?? ''));
+        $rawE = trim((string) ($_POST['exchange_price_list'] ?? ''));
+        if ($rawD !== '') {
+            $d = mmValidateHttpUrl($rawD);
+            if ($d === null) {
+                echo json_encode(['ok' => false, 'error' => 'Axon depth 上游 URL 无效'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            $cur['depth_upstream'] = rtrim($d, '?&');
+        } else {
+            unset($cur['depth_upstream']);
+        }
+        if ($rawE !== '') {
+            $e = mmValidateHttpUrl($rawE);
+            if ($e === null) {
+                echo json_encode(['ok' => false, 'error' => 'exchangePriceList URL 无效'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            $cur['exchange_price_list'] = $e;
+        } else {
+            unset($cur['exchange_price_list']);
+        }
+        if ($cur === []) {
+            if (is_file(mmEndpointsPath())) {
+                unlink(mmEndpointsPath());
+            }
+        } else {
+            file_put_contents(
+                mmEndpointsPath(),
+                json_encode($cur, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
+            );
+        }
+        echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'proxy_exchange_price_list') {
+        $u = mmValidateHttpUrl((string) ($_POST['exchange_price_list'] ?? ''));
+        if ($u === null) {
+            echo json_encode(['ok' => false, 'error' => '无效的 exchange_price_list URL'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $body = mmCurlGet($u, 20);
+        echo $body !== '' ? $body : json_encode(['status' => -1, 'msg' => 'upstream empty'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     try {
         $pdo = getMMPdo();
-        $action = $_POST['action'];
 
         if ($action === 'load') {
             $lists = $pdo->query("SELECT * FROM spot_market_making_list ORDER BY pid")->fetchAll(PDO::FETCH_ASSOC);
@@ -150,4 +305,4 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
 
 header('HTTP/1.1 400 Bad Request');
 header('Content-Type: text/plain; charset=utf-8');
-echo 'mm_api: use POST action=... or GET proxy=depth&symbol_id=...';
+echo 'mm_api: POST action=... | GET proxy=depth&symbol_id= | GET proxy=exchange_price_list | GET mm_meta=endpoints';

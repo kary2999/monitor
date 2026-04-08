@@ -32,12 +32,12 @@ function saveAcl(array $acl): bool {
 
 $clientIp = getClientIp();
 $acl = loadAcl();
-$isRoot = in_array($clientIp, $acl['root_ips'] ?? [], true);
+$requireIpAcl = !empty($acl['require_ip_acl']);
+$isRoot = !$requireIpAcl || in_array($clientIp, $acl['root_ips'] ?? [], true);
 
-// 非 root IP 禁止访问
-if (!$isRoot) {
+if ($requireIpAcl && !$isRoot) {
     http_response_code(403);
-    die('<!DOCTYPE html><html><head><meta charset="utf-8"><title>403</title></head><body style="background:#0d1117;color:#f85149;font-family:system-ui;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0"><div style="text-align:center"><h1>🚫 403 Forbidden</h1><p>您的 IP ('.$clientIp.') 无权访问此页面</p><a href="/monitor/" style="color:#58a6ff">返回首页</a></div></body></html>');
+    die('<!DOCTYPE html><html><head><meta charset="utf-8"><title>403</title></head><body style="background:#0d1117;color:#f85149;font-family:system-ui;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0"><div style="text-align:center"><h1>🚫 403 Forbidden</h1><p>您的 IP ('.$clientIp.') 无权访问此页面</p><p style="color:#8b949e;font-size:13px">若需恢复 IP 白名单，在 acl.json 设置 <code>&quot;require_ip_acl&quot;:true</code></p><a href="/monitor/" style="color:#58a6ff">返回首页</a></div></body></html>');
 }
 
 $msg = '';

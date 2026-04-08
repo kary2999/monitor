@@ -4,7 +4,7 @@
  * 功能：多连接管理、DDL支持、本地存储
  */
 
-// ===================== 访问控制（纯 IP 白名单）=====================
+// ===================== 访问控制：默认开放；acl.json 设 require_ip_acl 启用白名单 =====================
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();

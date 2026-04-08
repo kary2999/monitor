@@ -1,10 +1,9 @@
 <?php
-// ===================== 访问控制（纯 IP 白名单）=====================
+// ===================== 访问控制：默认开放；acl.json 设 "require_ip_acl":true 启用 IP 白名单 =====================
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
 
-// ACL 权限检查
 $aclPerm = checkIpPermission();
 
 // ===================== 代理：Binance depth（绕过客户端网络限制）=====================

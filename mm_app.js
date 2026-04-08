@@ -75,10 +75,33 @@ function getEffectiveBnProxy() {
   return BN_PROXY;
 }
 
+/** POST 到 mm_api 时用，去掉已有 query */
+function mmApiBasePathOnly() {
+  var s = getEffectiveMmApi();
+  var q = s.indexOf('?');
+  return (q >= 0 ? s.slice(0, q) : s) || 'mm_api.php';
+}
+
+function mergeMmEndpointsFromServer() {
+  var base = mmApiBasePathOnly();
+  fetch(base + '?mm_meta=endpoints', { cache: 'no-store' })
+    .then(function(r) { return r.json(); })
+    .then(function(j) {
+      if (!j || !j.ok || !j.endpoints) return;
+      var ep = j.endpoints;
+      var dEl = document.getElementById('cfgDepthUpstream');
+      var eEl = document.getElementById('cfgExchangePriceList');
+      if (dEl && !String(dEl.value).trim() && ep.depth_upstream) dEl.value = String(ep.depth_upstream);
+      if (eEl && !String(eEl.value).trim() && ep.exchange_price_list) eEl.value = String(ep.exchange_price_list);
+    })
+    .catch(function() { /* 忽略 */ });
+}
+
 function initMmEndpointSidebarForm() {
   var i1 = document.getElementById('cfgMmApi');
   var i2 = document.getElementById('cfgExchangePriceList');
   var i3 = document.getElementById('cfgBnProxy');
+  var i4 = document.getElementById('cfgDepthUpstream');
   if (i1) i1.value = MM_API;
   if (i2) {
     try {
@@ -88,21 +111,48 @@ function initMmEndpointSidebarForm() {
     } catch (e2) { i2.value = ''; }
   }
   if (i3) i3.value = BN_PROXY;
+  if (i4) {
+    try {
+      var ds = localStorage.getItem('mm_cfg_depth_upstream');
+      var defD = (window.MM_CONFIG && window.MM_CONFIG.depthUpstream) || '';
+      i4.value = ds && String(ds).trim() ? String(ds).trim() : String(defD || '').trim();
+    } catch (e4) { i4.value = ''; }
+  }
+  setTimeout(mergeMmEndpointsFromServer, 0);
 }
 
-function saveMmEndpointConfig() {
+async function saveMmEndpointConfig() {
   var i1 = document.getElementById('cfgMmApi');
   var i2 = document.getElementById('cfgExchangePriceList');
   var i3 = document.getElementById('cfgBnProxy');
+  var i4 = document.getElementById('cfgDepthUpstream');
   if (i1 && String(i1.value).trim()) localStorage.setItem('mm_cfg_mm_api', String(i1.value).trim());
   else localStorage.removeItem('mm_cfg_mm_api');
   if (i2 && String(i2.value).trim()) localStorage.setItem('mm_cfg_exchange_price_list', String(i2.value).trim());
   else localStorage.removeItem('mm_cfg_exchange_price_list');
   if (i3 && String(i3.value).trim()) localStorage.setItem('mm_cfg_bn_proxy', String(i3.value).trim());
   else localStorage.removeItem('mm_cfg_bn_proxy');
+  if (i4 && String(i4.value).trim()) localStorage.setItem('mm_cfg_depth_upstream', String(i4.value).trim());
+  else localStorage.removeItem('mm_cfg_depth_upstream');
   loadMmEndpointOverridesFromStorage();
   initMmEndpointSidebarForm();
-  toast('✅ 接口已保存并生效');
+  var apiPost = i1 && String(i1.value).trim() ? String(i1.value).trim().split('?')[0] : MM_API.split('?')[0];
+  try {
+    var fd = new FormData();
+    fd.append('action', 'save_mm_endpoints');
+    fd.append('depth_upstream', i4 && i4.value ? String(i4.value).trim() : '');
+    fd.append('exchange_price_list', i2 && i2.value ? String(i2.value).trim() : '');
+    var pr = await fetch(apiPost, { method: 'POST', body: fd });
+    var pj = await pr.json();
+    if (!pj || !pj.ok) {
+      toast('⚠️ 服务端未写入中转地址：' + (pj && pj.error ? pj.error : '未知错误') + '（浏览器本地仍已保存）');
+      return;
+    }
+  } catch (e) {
+    toast('⚠️ 同步服务端失败：' + (e.message || e) + '（浏览器本地仍已保存）');
+    return;
+  }
+  toast('✅ 接口已保存：本地 + 服务端中转地址已更新');
 }
 
 /**
@@ -911,10 +961,22 @@ function parseKnockPretty(raw) {
 }
 
 async function fetchExchangePriceList() {
-  var url = getExchangePriceListUrl();
-  if (!url) throw new Error('exchangePriceList URL 为空');
-  var r = await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store' });
-  var j = await r.json();
+  var target = getExchangePriceListUrl();
+  if (!target) throw new Error('exchangePriceList URL 为空');
+  var fd = new FormData();
+  fd.append('action', 'proxy_exchange_price_list');
+  fd.append('exchange_price_list', target);
+  var r = await fetch(mmApiBasePathOnly(), { method: 'POST', body: fd, cache: 'no-store' });
+  var text = await r.text();
+  var j;
+  try {
+    j = JSON.parse(text);
+  } catch (e0) {
+    throw new Error('exchangePriceList 响应非 JSON');
+  }
+  if (j && j.ok === false) {
+    throw new Error(j.error || 'proxy_exchange_price_list 失败');
+  }
   var data = j.data != null ? j.data : j;
   epListCache = data;
   return data;
