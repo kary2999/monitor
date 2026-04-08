@@ -407,7 +407,7 @@ html,body{
         <input type="text" id="cfgExchangePriceList" class="sac-inp" placeholder="留空用默认 nn88zl；可填其它完整 URL" autocomplete="off">
         <label class="sac-lbl">Binance depth 代理前缀</label>
         <input type="text" id="cfgBnProxy" class="sac-inp" placeholder="index.php?proxy=bn_depth&symbol=" autocomplete="off">
-        <p class="sac-hint">Axon depth：<code>mm_api</code> + <code>?proxy=depth&amp;symbol_id=</code>。币安簿：<code>wss://stream.binance.com</code> <code>@depth</code>；首帧 REST 经 Binance 代理。exchangePriceList 有填则直连该 URL，否则用默认。</p>
+        <p class="sac-hint"><strong>三项互不混用：</strong><code>mm_api.php</code> 管本页 POST 与 <strong>Axon 铺单 depth</strong>（<code>?proxy=depth&amp;symbol_id=</code>）。<strong>Binance depth 代理前缀</strong>管币安 REST 快照。<strong>exchangePriceList</strong> 仅用于「对标价」拉取，<em>不参与</em>铺单 depth。侧栏有输入时请求会按框内地址立即生效；点「保存并应用」写入本地以便下次打开仍用。</p>
         <button type="button" class="btn btn-ghost sac-btn" onclick="saveMmEndpointConfig()">保存并应用</button>
       </div>
       <div class="sidebar-list" id="sidebarList">

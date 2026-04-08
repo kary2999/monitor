@@ -52,6 +52,29 @@ function getExchangePriceListUrl() {
   return EXCHANGE_PRICE_LIST;
 }
 
+/** 与对标价一致：侧栏有输入则立即用于请求（不必先点保存）。无 DOM 时用已加载的 MM_API。 */
+function getEffectiveMmApi() {
+  try {
+    var el = document.getElementById('cfgMmApi');
+    if (el && String(el.value).trim()) return String(el.value).trim();
+  } catch (e) { void e; }
+  return MM_API;
+}
+
+/** Axon 铺单 depth：由 mm_api 基址拼 ?proxy=depth&symbol_id=（与 exchangePriceList 无关） */
+function getEffectiveDepthOur() {
+  return depthOurUrlFromApiBase(getEffectiveMmApi());
+}
+
+/** 币安 REST 快照代理前缀 */
+function getEffectiveBnProxy() {
+  try {
+    var el = document.getElementById('cfgBnProxy');
+    if (el && String(el.value).trim()) return String(el.value).trim();
+  } catch (e) { void e; }
+  return BN_PROXY;
+}
+
 function initMmEndpointSidebarForm() {
   var i1 = document.getElementById('cfgMmApi');
   var i2 = document.getElementById('cfgExchangePriceList');
@@ -60,7 +83,8 @@ function initMmEndpointSidebarForm() {
   if (i2) {
     try {
       var epSaved = localStorage.getItem('mm_cfg_exchange_price_list');
-      i2.value = epSaved && String(epSaved).trim() ? String(epSaved).trim() : '';
+      var defEp = (window.MM_CONFIG && window.MM_CONFIG.exchangePriceList) || '';
+      i2.value = epSaved && String(epSaved).trim() ? String(epSaved).trim() : String(defEp || '').trim();
     } catch (e2) { i2.value = ''; }
   }
   if (i3) i3.value = BN_PROXY;
@@ -260,7 +284,7 @@ async function loadData() {
   try {
     try { await fetchExchangePriceList(); } catch(x) { epListCache = null; }
     var fd = new FormData(); fd.append('action','load');
-    var r = await fetch(MM_API,{method:'POST',body:fd}).then(function(r){return r.json();});
+    var r = await fetch(getEffectiveMmApi(),{method:'POST',body:fd}).then(function(r){return r.json();});
     if (!r.ok) throw new Error(r.error);
     D = {lists:r.lists, boxes:r.boxes};
     if (!curPid && D.lists.length) curPid = D.lists[0].pid;
@@ -1997,7 +2021,7 @@ async function tryBootstrapBnBook(bnSym) {
   bnBookState.bootstrapping = true;
   try {
     bnBookState.sym = bnSym;
-    var r = await fetch(BN_PROXY + encodeURIComponent(bnSym));
+    var r = await fetch(getEffectiveBnProxy() + encodeURIComponent(bnSym));
     var bnJ = await r.json();
     if (!bnJ || !bnJ.bids || !bnJ.asks || bnJ.lastUpdateId == null) {
       bnBookState.ready = false;
@@ -2287,7 +2311,7 @@ async function applyBoxOptSuggestions(mode) {
     fd.append('box_id', j.box_id);
     fd.append('fields', JSON.stringify({ number_float: j.number_float, change_number_float: j.change_number_float }));
     try {
-      var r = await fetch(MM_API, { method: 'POST', body: fd }).then(function(res) { return res.json(); });
+      var r = await fetch(getEffectiveMmApi(), { method: 'POST', body: fd }).then(function(res) { return res.json(); });
       if (r.ok) ok++;
       else throw new Error(r.error || 'fail');
     } catch (e) {
@@ -2311,7 +2335,7 @@ async function refreshDepthNow() {
   try {
     if (bnBookState.sym && bnBookState.sym !== bnSym) bnBookInvalidate();
 
-    var ourJ = await fetch(DEPTH_OUR + sid).then(function(r){return r.json();});
+    var ourJ = await fetch(getEffectiveDepthOur() + sid).then(function(r){return r.json();});
     _lastOurDepth = ourJ;
     var our = extractOurBook(ourJ);
     _lastOurDepthStats = our.stats || {};
@@ -2350,7 +2374,7 @@ async function refreshDepthNow() {
           : '缺 ' + MM_BRAND_OUR + ' 或币安深度，无法计算';
       }
     } else {
-      var bnJ = await fetch(BN_PROXY + encodeURIComponent(bnSym)).then(function(r){return r.json();});
+      var bnJ = await fetch(getEffectiveBnProxy() + encodeURIComponent(bnSym)).then(function(r){return r.json();});
       if (bnJ && bnJ.bids && bnJ.asks && bnJ.bids.length && bnJ.asks.length) {
         _lastBnDepth = bnJ;
         bnBids = bnJ.bids;
@@ -2515,7 +2539,7 @@ async function runManualDepthDeviationScan() {
     var pid = item.pid;
     if (prog) prog.textContent = String(i + 1) + '/' + String(total);
     try {
-      var ourJ = await fetch(DEPTH_OUR + sid).then(function(r) { return r.json(); });
+      var ourJ = await fetch(getEffectiveDepthOur() + sid).then(function(r) { return r.json(); });
       var our = extractOurBook(ourJ);
       var mid = our.mid || 0;
       if (!(mid > 0) && our.bids.length && our.asks.length) {
@@ -2528,7 +2552,7 @@ async function runManualDepthDeviationScan() {
         bnAsks = sortedScan.asks;
       }
       if (!bnBids.length || !bnAsks.length) {
-        var bnJ = await fetch(BN_PROXY + encodeURIComponent(bnSym)).then(function(r) { return r.json(); });
+        var bnJ = await fetch(getEffectiveBnProxy() + encodeURIComponent(bnSym)).then(function(r) { return r.json(); });
         bnBids = bnJ && bnJ.bids && bnJ.bids.length ? bnJ.bids : [];
         bnAsks = bnJ && bnJ.asks && bnJ.asks.length ? bnJ.asks : [];
       }
@@ -2658,7 +2682,7 @@ async function saveEdit() {
     fd.append('field', editCtx.field);
   }
   try {
-    var r = await fetch(MM_API,{method:'POST',body:fd}).then(function(r){return r.json();});
+    var r = await fetch(getEffectiveMmApi(),{method:'POST',body:fd}).then(function(r){return r.json();});
     if (!r.ok) throw new Error(r.error);
     toast(MM_TEXT.toastSaved);
     closeEdit();
@@ -2675,7 +2699,7 @@ async function quickToggle(type, id, val, field) {
   fd.append('value', val);
   if (type==='list') fd.append('pid',id); else fd.append('box_id',id);
   try {
-    var r = await fetch(MM_API,{method:'POST',body:fd}).then(function(r){return r.json();});
+    var r = await fetch(getEffectiveMmApi(),{method:'POST',body:fd}).then(function(r){return r.json();});
     if (!r.ok) throw new Error(r.error);
     toast(MM_TEXT.toastUpdated);
     loadData();
@@ -2775,7 +2799,7 @@ async function saveStrategyForm() {
   fd.append('pid', pid);
   fd.append('fields', JSON.stringify(fields));
   try {
-    var r = await fetch(MM_API, { method: 'POST', body: fd }).then(function(r){ return r.json(); });
+    var r = await fetch(getEffectiveMmApi(), { method: 'POST', body: fd }).then(function(r){ return r.json(); });
     if (!r.ok) throw new Error(r.error);
     toast(MM_TEXT.toastStrategySaved);
     closeStrategyForm();
@@ -2874,7 +2898,7 @@ async function saveBoxForm() {
   fd.append('box_id', bid);
   fd.append('fields', JSON.stringify(fields));
   try {
-    var r = await fetch(MM_API, { method: 'POST', body: fd }).then(function(r){ return r.json(); });
+    var r = await fetch(getEffectiveMmApi(), { method: 'POST', body: fd }).then(function(r){ return r.json(); });
     if (!r.ok) throw new Error(r.error);
     toast(MM_TEXT.toastBoxSaved);
     closeBoxForm();
