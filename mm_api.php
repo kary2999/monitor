@@ -7,20 +7,98 @@
 require_once __DIR__ . '/acl_check.php';
 session_start();
 
-function mmEndpointsPath(): string
+/**
+ * 候选路径顺序：环境变量 MM_ENDPOINTS_FILE → data/mm_endpoints.json → 根目录 mm_endpoints.json
+ * 避免 Web 用户对代码根目录无写权限时保存失败（优先写入可创建的 data/）。
+ */
+function mmEndpointsFileCandidates(): array
 {
-    return __DIR__ . '/mm_endpoints.json';
+    $out = [];
+    $env = getenv('MM_ENDPOINTS_FILE');
+    if (is_string($env) && trim($env) !== '') {
+        $out[] = trim($env);
+    }
+    $out[] = __DIR__ . '/data/mm_endpoints.json';
+    $out[] = __DIR__ . '/mm_endpoints.json';
+    return array_values(array_unique($out));
+}
+
+/** 读取：第一个已存在的可读文件 */
+function mmEndpointsPathForRead(): ?string
+{
+    foreach (mmEndpointsFileCandidates() as $p) {
+        if (is_file($p) && is_readable($p)) {
+            return $p;
+        }
+    }
+    return null;
+}
+
+/** 写入：第一个「父目录可写」的路径（必要时创建 data/） */
+function mmEndpointsPathForWrite(): ?string
+{
+    foreach (mmEndpointsFileCandidates() as $p) {
+        $dir = dirname($p);
+        if (!is_dir($dir)) {
+            if (!@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                continue;
+            }
+        }
+        if (is_dir($dir) && is_writable($dir)) {
+            return $p;
+        }
+    }
+    return null;
 }
 
 /** @return array<string, string> */
 function mmReadEndpoints(): array
 {
-    $p = mmEndpointsPath();
-    if (!is_file($p)) {
+    $p = mmEndpointsPathForRead();
+    if ($p === null) {
         return [];
     }
     $j = json_decode((string) file_get_contents($p), true);
     return is_array($j) ? $j : [];
+}
+
+/**
+ * @return array{ok:bool, error?:string, path?:string}
+ */
+function mmWriteEndpointsFile(array $cur): array
+{
+    if ($cur === []) {
+        foreach (mmEndpointsFileCandidates() as $p) {
+            if (is_file($p) && !@unlink($p)) {
+                return [
+                    'ok' => false,
+                    'error' => '无法删除配置文件（无写权限）：' . $p,
+                    'path' => $p,
+                ];
+            }
+        }
+        return ['ok' => true];
+    }
+    $path = mmEndpointsPathForWrite();
+    if ($path === null) {
+        return [
+            'ok' => false,
+            'error' => '没有可写目录保存中转配置。请在服务器执行：chown -R 运行PHP的用户 ' . __DIR__ . '/data 或 chmod 775 ' . __DIR__ . '/data；或设置环境变量 MM_ENDPOINTS_FILE 指向可写绝对路径。',
+        ];
+    }
+    $json = json_encode($cur, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    if ($json === false) {
+        return ['ok' => false, 'error' => 'JSON 编码失败'];
+    }
+    $n = @file_put_contents($path, $json, LOCK_EX);
+    if ($n === false) {
+        return [
+            'ok' => false,
+            'error' => '写入失败（Permission denied）：' . $path,
+            'path' => $path,
+        ];
+    }
+    return ['ok' => true, 'path' => $path];
 }
 
 function mmValidateHttpUrl(string $raw): ?string
@@ -118,7 +196,13 @@ function mmResolveExchangePriceListUrl(): string
 
 if (isset($_GET['mm_meta']) && $_GET['mm_meta'] === 'endpoints') {
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['ok' => true, 'endpoints' => mmReadEndpoints()], JSON_UNESCAPED_UNICODE);
+    $readPath = mmEndpointsPathForRead();
+    echo json_encode([
+        'ok' => true,
+        'endpoints' => mmReadEndpoints(),
+        'stored_path' => $readPath,
+        'write_path_hint' => mmEndpointsPathForWrite(),
+    ], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -184,17 +268,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['action'])) {
         } else {
             unset($cur['exchange_price_list']);
         }
-        if ($cur === []) {
-            if (is_file(mmEndpointsPath())) {
-                unlink(mmEndpointsPath());
-            }
-        } else {
-            file_put_contents(
-                mmEndpointsPath(),
-                json_encode($cur, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
-            );
+        $wr = mmWriteEndpointsFile($cur);
+        if (!$wr['ok']) {
+            echo json_encode([
+                'ok' => false,
+                'error' => $wr['error'] ?? '保存失败',
+                'path' => $wr['path'] ?? null,
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
         }
-        echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+        echo json_encode([
+            'ok' => true,
+            'stored_path' => $wr['path'] ?? null,
+        ], JSON_UNESCAPED_UNICODE);
         exit;
     }
 

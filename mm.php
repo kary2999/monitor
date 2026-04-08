@@ -409,7 +409,7 @@ html,body{
         <input type="text" id="cfgExchangePriceList" class="sac-inp" placeholder="https://…/spot/read/debug/exchangePriceList" autocomplete="off">
         <label class="sac-lbl">Binance depth 代理前缀</label>
         <input type="text" id="cfgBnProxy" class="sac-inp" placeholder="index.php?proxy=bn_depth&symbol=" autocomplete="off">
-        <p class="sac-hint"><strong>说明：</strong><code>mm_api.php</code> 负责本页 POST、<strong>Axon depth</strong>（<code>?proxy=depth&amp;symbol_id=</code>）与 <strong>exchangePriceList</strong>（每次刷新对标由服务端按输入框 URL 中转拉取）。<strong>Axon depth 上游</strong>须点「保存并应用」写入 <code>mm_endpoints.json</code> 后，服务端 depth 代理才会改目标（环境变量 <code>MM_DEPTH_UPSTREAM</code> 优先）。exchange 优先级：<code>MM_EXCHANGE_PRICE_LIST</code> &gt; <code>mm_endpoints.json</code> &gt; <code>acl.json</code> &gt; 默认。Binance 走本页第三项相对路径代理。</p>
+        <p class="sac-hint"><strong>说明：</strong><code>mm_api.php</code> 负责本页 POST、<strong>Axon depth</strong>（<code>?proxy=depth&amp;symbol_id=</code>）与 <strong>exchangePriceList</strong>（每次刷新对标由服务端按输入框 URL 中转拉取）。<strong>Axon depth 上游</strong>须点「保存并应用」写入服务端（默认 <code>data/mm_endpoints.json</code>，无写权限时设环境变量 <code>MM_ENDPOINTS_FILE</code>）后 depth 代理才生效（<code>MM_DEPTH_UPSTREAM</code> 环境变量仍优先）。exchange 优先级：<code>MM_EXCHANGE_PRICE_LIST</code> &gt; <code>mm_endpoints.json</code> &gt; <code>acl.json</code> &gt; 默认。Binance 走本页第三项相对路径代理。</p>
         <button type="button" class="btn btn-ghost sac-btn" onclick="saveMmEndpointConfig()">保存并应用</button>
       </div>
       <div class="sidebar-list" id="sidebarList">
