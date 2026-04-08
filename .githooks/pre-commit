@@ -1,0 +1,13 @@
+#!/bin/sh
+# 每次提交前自动递增 MM_UI_VERSION（修订号 +1）并暂存 mm.php
+# 首次启用：git config core.hooksPath .githooks && chmod +x .githooks/pre-commit
+
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+cd "$ROOT" || exit 1
+
+if [ ! -f tools/bump_mm_version.php ]; then
+  exit 0
+fi
+
+php tools/bump_mm_version.php || exit 1
+git add mm.php

@@ -1,6 +1,7 @@
 <?php
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
-define('MM_UI_VERSION', '1.4.0');
+// 界面版本号：每次发布/合并前须递增。可手工改 x.y.z，或运行 php tools/bump_mm_version.php；若启用 .githooks/pre-commit 则每次 git commit 自动升修订号。
+define('MM_UI_VERSION', '1.5.1');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
