@@ -396,11 +396,11 @@ html,body{
         <div class="sac-title">外部接口（本地保存，换环境可改）</div>
         <label class="sac-lbl">mm_api.php</label>
         <input type="text" id="cfgMmApi" class="sac-inp" placeholder="mm_api.php" autocomplete="off">
-        <label class="sac-lbl">exchangePriceList</label>
-        <input type="text" id="cfgExchangePriceList" class="sac-inp" autocomplete="off">
+        <label class="sac-lbl" title="浏览器直接请求该完整 URL，不经本站 PHP 转发；目标站需允许 CORS">exchangePriceList（直连）</label>
+        <input type="text" id="cfgExchangePriceList" class="sac-inp" placeholder="https://app.hxexchge.com/spot/read/debug/exchangePriceList" autocomplete="off">
         <label class="sac-lbl">Binance depth 代理前缀</label>
         <input type="text" id="cfgBnProxy" class="sac-inp" placeholder="index.php?proxy=bn_depth&symbol=" autocomplete="off">
-        <p class="sac-hint">Axon depth：mm_api + <code>?proxy=depth&amp;symbol_id=</code>。币安簿：浏览器连 <code>wss://stream.binance.com</code> 的 <code>@depth</code> 增量；首次仍用本代理拉 REST 快照（5000 档），成功后不再用 REST 刷新币安侧。</p>
+        <p class="sac-hint">exchangePriceList：由<strong>浏览器直连</strong>上方完整地址（可先改 URL 再点「刷新对标」，不必先保存）；保存后写入本地下次打开仍用。Axon depth：<code>mm_api</code> + <code>?proxy=depth&amp;symbol_id=</code>。币安簿：<code>wss://stream.binance.com</code> <code>@depth</code>；首帧 REST 快照经 Binance 代理。</p>
         <button type="button" class="btn btn-ghost sac-btn" onclick="saveMmEndpointConfig()">保存并应用</button>
       </div>
       <div class="sidebar-list" id="sidebarList">
@@ -463,7 +463,7 @@ html,body{
 <script>
 window.MM_CONFIG = {
   apiUrl: 'mm_api.php',
-  exchangePriceList: 'https://app.nn88zl.com/spot/read/debug/exchangePriceList',
+  exchangePriceList: 'https://app.hxexchge.com/spot/read/debug/exchangePriceList',
   bnProxy: 'index.php?proxy=bn_depth&symbol='
 };
 </script>
