@@ -737,36 +737,56 @@ function qtyInRangeOnBookSide(bookBids, bookAsks, loStr, hiStr, sideBook) {
   return sum;
 }
 
-function boxRowDepthPair(box, benchMidStr, ourBids, ourAsks, bnBids, bnAsks) {
+function boxRowDepthPair(box, benchMidStr, ourBids, ourAsks, bnBids, bnAsks, useBase) {
   var spread = realAbsoluteSpreadFromPriceFloat(box.price_float, benchMidStr);
   if (!spread || !spread.loAbs || !spread.hiAbs) {
     return { ourU: null, bnU: null, ourBandU: null, bnBandU: null, ourQty: null };
   }
   var side = (box.direction == 1 || box.direction == '1') ? 'bid' : 'ask';
   var lo = String(spread.loAbs), hi = String(spread.hiAbs);
-  var ourU = usdtInRangeOnBookSide(ourBids, ourAsks, lo, hi, side);
-  var bnU = usdtInRangeOnBookSide(bnBids, bnAsks, lo, hi, side);
-  var ourBandU = usdtInRangeOnBookSide(ourBids, ourAsks, lo, hi, 'bid') + usdtInRangeOnBookSide(ourBids, ourAsks, lo, hi, 'ask');
-  var bnBandU = usdtInRangeOnBookSide(bnBids, bnAsks, lo, hi, 'bid') + usdtInRangeOnBookSide(bnBids, bnAsks, lo, hi, 'ask');
+  var ourU, bnU, ourBandU, bnBandU;
+  if (useBase) {
+    ourU = qtyInRangeOnBookSide(ourBids, ourAsks, lo, hi, side);
+    bnU = qtyInRangeOnBookSide(bnBids, bnAsks, lo, hi, side);
+    ourBandU = qtyInRangeOnBookSide(ourBids, ourAsks, lo, hi, 'bid') + qtyInRangeOnBookSide(ourBids, ourAsks, lo, hi, 'ask');
+    bnBandU = qtyInRangeOnBookSide(bnBids, bnAsks, lo, hi, 'bid') + qtyInRangeOnBookSide(bnBids, bnAsks, lo, hi, 'ask');
+  } else {
+    ourU = usdtInRangeOnBookSide(ourBids, ourAsks, lo, hi, side);
+    bnU = usdtInRangeOnBookSide(bnBids, bnAsks, lo, hi, side);
+    ourBandU = usdtInRangeOnBookSide(ourBids, ourAsks, lo, hi, 'bid') + usdtInRangeOnBookSide(ourBids, ourAsks, lo, hi, 'ask');
+    bnBandU = usdtInRangeOnBookSide(bnBids, bnAsks, lo, hi, 'bid') + usdtInRangeOnBookSide(bnBids, bnAsks, lo, hi, 'ask');
+  }
   var ourQty = qtyInRangeOnBookSide(ourBids, ourAsks, lo, hi, side);
   return { ourU: ourU, bnU: bnU, ourBandU: ourBandU, bnBandU: bnBandU, ourQty: ourQty };
 }
 
-/** 固量优化表：优先展示本侧 USDT；本侧为 0 但区间内有对侧深度时加 * 展示买卖合计 */
-function formatBoxOptDepthUSDT(sideU, bandU) {
-  var eps = 1e-8;
+/** 固量优化表：USDT 计价现货下展示基准币数量；否则展示价带内 USDT */
+function formatBoxOptDepthCell(sideU, bandU, useBase, baseLabel, numberPrecision) {
+  var eps = useBase ? 1e-12 : 1e-8;
   var u = sideU != null && isFinite(sideU) ? sideU : 0;
   if (u > eps) {
+    if (useBase) {
+      return {
+        s: formatDepthBandVal(u, true, numberPrecision),
+        title: '该层方向（买=买盘侧 / 卖=卖盘侧）在绝对价区间内的 ' + (baseLabel || '基准币') + ' 数量合计'
+      };
+    }
     return { s: formatDepthCompact(u), title: '该层方向（买=买盘侧 / 卖=卖盘侧）在绝对价区间内的 USDT 累计' };
   }
   var t = bandU != null && isFinite(bandU) ? bandU : 0;
   if (t > eps) {
+    if (useBase) {
+      return {
+        s: formatDepthBandVal(t, true, numberPrecision) + '*',
+        title: '本侧在该区间内为 0；* 为买卖两侧在该绝对价区间内的 ' + (baseLabel || '基准币') + ' 数量合计（价带可能跨过盘口，仅一侧有挂单）'
+      };
+    }
     return {
       s: formatDepthCompact(t) + '*',
       title: '本侧在该区间内为 0；* 为买卖两侧在该绝对价区间内的 USDT 合计（价带可能跨过盘口，仅一侧有挂单）'
     };
   }
-  return { s: '0.00', title: '区间内无深度；请刷新深度，或核对价带是否落在订单簿之外' };
+  return { s: useBase ? '0' : '0.00', title: '区间内无深度；请刷新深度，或核对价带是否落在订单簿之外' };
 }
 
 function scaleTrustIntStr(raw, k) {
@@ -907,8 +927,8 @@ function pickBenchMid(entry, preferEx) {
   return isFinite(n) && n > 0 ? n : null;
 }
 
-function calcBnDepth1Pct(bids, asks, mid) {
-  return calcDepthBandUSDT(bids, asks, mid, 0.01);
+function calcBnDepth1Pct(bids, asks, mid, useBase) {
+  return pickDepthBandFn(!!useBase)(bids, asks, mid, 0.01);
 }
 
 /** 以 mid 为锚的对称带宽：买侧累计 [mid*(1-frac), mid]、卖侧 [mid, mid*(1+frac)] 内 USDT（frac 为小数，0.0001=万1） */
@@ -979,6 +999,20 @@ function formatDepthCompact(n) {
   return n.toFixed(2);
 }
 
+/** 深度带宽汇总：USDT 用 K/M；USDT 计价现货下基准币数量用小数位（避免 0.0001 显示成 0.00） */
+function formatDepthBandVal(n, useBaseQty, numberPrecision) {
+  if (!(n >= 0) || !isFinite(n)) return '—';
+  if (!useBaseQty) return formatDepthCompact(n);
+  var prec = numberPrecision != null ? numberPrecision : 8;
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(2) + 'K';
+  return formatQtyAtPrecision(n, prec);
+}
+
+function pickDepthBandFn(useBase) {
+  return useBase ? calcDepthBandBaseQty : calcDepthBandUSDT;
+}
+
 function formatDepthPriceTip(p) {
   if (!isFinite(p)) return '—';
   var a = Math.abs(p);
@@ -1016,14 +1050,17 @@ function renderDepthCoverageRows(mid, ourBids, ourAsks, bnBids, bnAsks) {
     host.innerHTML = '<div class="depth-coverage-hint">暂无中间价，请先刷新深度或对标。</div>';
     return;
   }
+  var stCov = getItem(curPid);
+  var useBaseCov = stCov && depthCompareUseBaseQty(stCov.symbol);
+  var bandFn = pickDepthBandFn(useBaseCov);
   var tgtEl = document.getElementById('depthTargetPct');
   var tgtPct = tgtEl ? parseFloat(tgtEl.value) : 30;
   if (!isFinite(tgtPct)) tgtPct = 30;
   tgtPct = Math.max(0, Math.min(100, tgtPct));
   var html = '';
   DEPTH_COVERAGE_TIERS.forEach(function(tier, idx) {
-    var o = calcDepthBandUSDT(ourBids, ourAsks, mid, tier.frac);
-    var b = calcDepthBandUSDT(bnBids, bnAsks, mid, tier.frac);
+    var o = bandFn(ourBids, ourAsks, mid, tier.frac);
+    var b = bandFn(bnBids, bnAsks, mid, tier.frac);
     var rB = b.bid > 0 ? o.bid / b.bid * 100 : null;
     var rA = b.ask > 0 ? o.ask / b.ask * 100 : null;
     var rMain = rB != null && rA != null ? Math.min(rB, rA) : (rB != null ? rB : rA);
@@ -1115,12 +1152,18 @@ function maxDepthCumInPriceWindow(ptsB, ptsA, pLo, pHi) {
   return m > 0 ? m : 0;
 }
 
-/** USDT 等稳定币计价现货：深度对比图用基础币累计量，而非价×量(USDT) */
+/** USDT 等稳定币计价现货：深度对比图用基础币累计量，而非价×量(USDT)；支持 BTC_USDT 与 BTCUSDT */
 function depthCompareUseBaseQty(symbol) {
   var parts = String(symbol || '').split('_');
   if (parts.length >= 2) {
     var q = parts[parts.length - 1].toUpperCase();
     if (q === 'USDT' || q === 'USDC' || q === 'BUSD' || q === 'FDUSD' || q === 'TUSD') return true;
+  }
+  var c = String(symbol || '').replace(/_/g, '').toUpperCase();
+  var quotes = ['USDT', 'USDC', 'BUSD', 'FDUSD', 'TUSD'];
+  for (var qi = 0; qi < quotes.length; qi++) {
+    var suf = quotes[qi];
+    if (c.length > suf.length && c.endsWith(suf)) return true;
   }
   return false;
 }
@@ -1342,6 +1385,7 @@ function renderDepthCompareChart() {
   var dcSym = dcItem ? dcItem.symbol : '';
   var useBaseCurve = dcItem && depthCompareUseBaseQty(dcSym);
   var baseLabCurve = depthCompareBaseAssetFromSymbol(dcSym);
+  var baseNumPrec = dcItem && dcItem.number_precision != null ? dcItem.number_precision : 8;
   var curveOpts = { cumInQuote: !useBaseCurve };
   var our = buildCumulativeDepthPts(ob, oa, refMid, curveOpts);
   var bn = (bb.length && ba.length) ? buildCumulativeDepthPts(bb, ba, refMid, curveOpts) : null;
@@ -1426,7 +1470,7 @@ function renderDepthCompareChart() {
   ctx.fillText(useBaseCurve ? ('累计 ' + baseLabCurve) : '累计 USDT', 0, 0);
   ctx.restore();
   ctx.textAlign = 'left';
-  ctx.fillText(formatDepthCompact(maxC), padL, padT - 2);
+  ctx.fillText(formatDepthBandVal(maxC, useBaseCurve, baseNumPrec), padL, padT - 2);
   ctx.fillText('0', padL, padT + H + 14);
   ctx.textAlign = 'right';
   ctx.fillText(String(+pMin.toFixed(6)), padL, padT + H + 14);
@@ -1456,7 +1500,8 @@ function renderDepthCompareChart() {
     cssH: cssH,
     hasBn: !!bn,
     tooltipBaseQty: useBaseCurve,
-    baseLabel: baseLabCurve
+    baseLabel: baseLabCurve,
+    baseNumberPrec: baseNumPrec
   };
 }
 
@@ -1485,15 +1530,16 @@ function onDepthCompareCanvasMove(ev) {
   var bandMid = meta.refMid > 0 && isFinite(meta.refMid) ? meta.refMid : (meta.ourMid > 0 ? meta.ourMid : 0);
   var bandFn = meta.tooltipBaseQty ? calcDepthBandBaseQty : calcDepthBandUSDT;
   var unitHint = meta.tooltipBaseQty ? (' ' + (meta.baseLabel || '币')) : ' USDT';
+  var precTip = meta.baseNumberPrec != null ? meta.baseNumberPrec : 8;
   DEPTH_COVERAGE_TIERS.forEach(function(tier) {
     var o = bandFn(window._depthLastOurBids || [], window._depthLastOurAsks || [], bandMid, tier.frac);
-    lines.push(formatBandPctForTip(tier.frac) + ' : ' + formatDepthCompact(o.bid) + ' / ' + formatDepthCompact(o.ask) + unitHint);
+    lines.push(formatBandPctForTip(tier.frac) + ' : ' + formatDepthBandVal(o.bid, meta.tooltipBaseQty, precTip) + ' / ' + formatDepthBandVal(o.ask, meta.tooltipBaseQty, precTip) + unitHint);
   });
   if (meta.hasBn) {
     lines.push('— Binance —');
     DEPTH_COVERAGE_TIERS.forEach(function(tier) {
       var b = bandFn(window._depthLastBnBids || [], window._depthLastBnAsks || [], bandMid, tier.frac);
-      lines.push(formatBandPctForTip(tier.frac) + ' : ' + formatDepthCompact(b.bid) + ' / ' + formatDepthCompact(b.ask) + unitHint);
+      lines.push(formatBandPctForTip(tier.frac) + ' : ' + formatDepthBandVal(b.bid, meta.tooltipBaseQty, precTip) + ' / ' + formatDepthBandVal(b.ask, meta.tooltipBaseQty, precTip) + unitHint);
     });
   }
   tip.innerHTML = lines.join('<br>');
@@ -1645,28 +1691,37 @@ function renderDepthBars(containerId, bids, asks, n) {
   var el = document.getElementById(containerId);
   if (!el) return;
   n = n || 24;
-  var maxB = 0, maxA = 0, i, cum, bars = [];
+  var item = getItem(curPid);
+  var useBase = item && depthCompareUseBaseQty(item.symbol);
+  function rowAmt(row) {
+    var q = parseFloat(row[1]);
+    return useBase ? q : parseFloat(row[0]) * q;
+  }
+  var maxB = 0, maxA = 0, i, cum;
   cum = 0;
   for (i = 0; i < Math.min(n, bids.length); i++) {
-    cum += parseFloat(bids[i][1]) * parseFloat(bids[i][0]);
+    cum += rowAmt(bids[i]);
     maxB = Math.max(maxB, cum);
   }
   cum = 0;
   for (i = 0; i < Math.min(n, asks.length); i++) {
-    cum += parseFloat(asks[i][1]) * parseFloat(asks[i][0]);
+    cum += rowAmt(asks[i]);
     maxA = Math.max(maxA, cum);
   }
   var maxV = Math.max(maxB, maxA, 1);
   var html = '<div class="depth-chart">';
   for (i = Math.min(n, bids.length) - 1; i >= 0; i--) {
-    var hb = (parseFloat(bids[i][1]) * parseFloat(bids[i][0]) / maxV) * 100;
+    var hb = (rowAmt(bids[i]) / maxV) * 100;
     html += '<div class="depth-bar bid" style="height:'+Math.max(4,hb)+'%" title="买 '+bids[i][0]+'"></div>';
   }
   for (i = 0; i < Math.min(n, asks.length); i++) {
-    var ha = (parseFloat(asks[i][1]) * parseFloat(asks[i][0]) / maxV) * 100;
+    var ha = (rowAmt(asks[i]) / maxV) * 100;
     html += '<div class="depth-bar ask" style="height:'+Math.max(4,ha)+'%" title="卖 '+asks[i][0]+'"></div>';
   }
-  html += '</div><div class="depth-legend depth-legend-compact" title="柱高为相对缩放便于对比，非绝对 USDT。左绿买盘、右红卖盘，由近到远累积示意。">柱图 · 左买右卖</div>';
+  var legTitle = useBase
+    ? '柱高按各档基准币数量相对缩放（与深度曲线一致）。左绿买盘、右红卖盘，由近到远累积示意。'
+    : '柱高按各档 USDT（价×量）相对缩放。左绿买盘、右红卖盘，由近到远累积示意。';
+  html += '</div><div class="depth-legend depth-legend-compact" title="'+escAttr(legTitle)+'">柱图 · 左买右卖</div>';
   el.innerHTML = html;
 }
 
@@ -2052,6 +2107,11 @@ function updateDepthOptimizationHints() {
   if (!isFinite(goal)) goal = 30;
   goal = Math.max(0, Math.min(100, goal));
 
+  var hintItem = getItem(curPid);
+  var useBaseOpt = hintItem && depthCompareUseBaseQty(hintItem.symbol);
+  var baseLabOpt = hintItem ? depthCompareBaseAssetFromSymbol(hintItem.symbol) : '币';
+  var numPrecHint = hintItem && hintItem.number_precision != null ? hintItem.number_precision : 8;
+
   var br = document.getElementById('depthRatioBreakdown');
   var sum = document.getElementById('depthOptSummary');
   var boxPanel = document.getElementById('boxDepthOptPanel');
@@ -2061,11 +2121,13 @@ function updateDepthOptimizationHints() {
     if (snap && snap.bmid > 0 && snap.b1 && (snap.b1.bid > 0 || snap.b1.ask > 0)) {
       var btxt = snap.rBid != null ? snap.rBid.toFixed(1) + '%' : '—';
       var stxt = snap.rAsk != null ? snap.rAsk.toFixed(1) + '%' : '—';
-      br.textContent = '买 ' + btxt + ' · 卖 ' + stxt + ' · Bn±1% ' + formatDepthCompact(snap.b1.bid) + '/' + formatDepthCompact(snap.b1.ask);
-      br.title = '买侧/卖侧：' + MM_BRAND_OUR + ' 相对币安在 ±1% 带宽内单侧占比；Bn±1%：币安买卖侧在该带宽内的 USDT 深度规模。';
+      br.textContent = '买 ' + btxt + ' · 卖 ' + stxt + ' · Bn±1% ' + formatDepthBandVal(snap.b1.bid, useBaseOpt, numPrecHint) + '/' + formatDepthBandVal(snap.b1.ask, useBaseOpt, numPrecHint);
+      br.title = useBaseOpt
+        ? ('买侧/卖侧：' + MM_BRAND_OUR + ' 相对币安在 ±1% 带宽内单侧占比（按基准币数量）；Bn±1%：币安买卖侧在该带宽内的 ' + baseLabOpt + ' 数量。')
+        : ('买侧/卖侧：' + MM_BRAND_OUR + ' 相对币安在 ±1% 带宽内单侧占比；Bn±1%：币安买卖侧在该带宽内的 USDT 深度规模。');
     } else {
       br.textContent = '明细：刷新深度后显示';
-      br.title = '展示买侧/卖侧占比及币安 ±1% 带宽内 USDT 深度。';
+      br.title = useBaseOpt ? '展示买侧/卖侧占比及币安 ±1% 带宽内基准币数量深度。' : '展示买侧/卖侧占比及币安 ±1% 带宽内 USDT 深度。';
     }
   }
   if (!sum || !boxPanel) return;
@@ -2095,7 +2157,8 @@ function updateDepthOptimizationHints() {
     var bnWeak = Math.min(snap.b1.bid, snap.b1.ask);
     if (bnWeak > 0) {
       var need = (goal / 100) * bnWeak;
-      lines.push('<span title="粗算，需结合多档 Box 拆分">较弱侧 USDT ' + MM_BRAND_OUR + ' 累计建议 ≥ ' + formatDepthCompact(need) + '</span>');
+      var needLbl = useBaseOpt ? ('较弱侧 ' + baseLabOpt + ' 量 ') : '较弱侧 USDT ';
+      lines.push('<span title="粗算，需结合多档 Box 拆分">' + needLbl + MM_BRAND_OUR + ' 累计建议 ≥ ' + formatDepthBandVal(need, useBaseOpt, numPrecHint) + '</span>');
     }
   } else {
     lines.push('较小侧 <b>' + rMin.toFixed(1) + '%</b> · 目标 <b>' + goal + '%</b>');
@@ -2133,9 +2196,13 @@ function updateDepthOptimizationHints() {
   var bb = window._depthLastBnBids || [], ba = window._depthLastBnAsks || [];
 
   var tbl = '';
-  var hdTip = MM_BRAND_OUR + '/币安：默认统计该层方向在绝对价区间内的 USDT；若本侧为 0 且带 *，表示区间内买卖两侧合计。'
-    + ' k = 「深度目标占比」÷ 当前 ±1% ' + MM_BRAND_OUR + '/币安较小侧占比；建议固量 ≈ 原固量×k，经 5/10 友好进位并按 number_precision 量化。'
-    + ' 应用选中/全部应用会同时写入 number_float 与 change_number_float（第 1、2 层除外，见下）。一单一档粗算约 400～850 笔。';
+  var hdTip = useBaseOpt
+    ? (MM_BRAND_OUR + '/币安：统计该层方向在绝对价区间内的 ' + baseLabOpt + ' 数量；若本侧为 0 且带 *，表示区间内买卖两侧合计（基准币）。'
+      + ' k = 「深度目标占比」÷ 当前 ±1% ' + MM_BRAND_OUR + '/币安较小侧占比；建议固量 ≈ 原固量×k，经 5/10 友好进位并按 number_precision 量化。'
+      + ' 应用选中/全部应用会同时写入 number_float 与 change_number_float（第 1、2 层除外，见下）。一单一档粗算约 400～850 笔。')
+    : (MM_BRAND_OUR + '/币安：默认统计该层方向在绝对价区间内的 USDT；若本侧为 0 且带 *，表示区间内买卖两侧合计。'
+      + ' k = 「深度目标占比」÷ 当前 ±1% ' + MM_BRAND_OUR + '/币安较小侧占比；建议固量 ≈ 原固量×k，经 5/10 友好进位并按 number_precision 量化。'
+      + ' 应用选中/全部应用会同时写入 number_float 与 change_number_float（第 1、2 层除外，见下）。一单一档粗算约 400～850 笔。');
   tbl += '<div class="box-depth-opt-hd" title="'+escAttr(hdTip)+'">';
   tbl += '📐 <b>固量优化</b> ';
   tbl += '<span class="box-opt-kpill" role="button" tabindex="0" onclick="openBoxOptKHelp(event)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openBoxOptKHelp(event);}">k≈'+esc(k.toFixed(3))+'</span> ';
@@ -2148,22 +2215,25 @@ function updateDepthOptimizationHints() {
   tbl += '<p class="box-opt-nobatch-hint">第 <b>1</b>、<b>2</b> 层不参与批量更新，复选框已禁用，请通过 Box 表或编辑逐行手动改固量。<b>原因：</b>近盘两档一次性改动过大容易造成盘口空档。</p>';
   tbl += '<table class="box-depth-opt-tbl"><thead><tr>';
   tbl += '<th class="chk"><input type="checkbox" id="boxOptChkAll" title="全选" onchange="toggleBoxOptSelectAll(this.checked)"></th>';
-  tbl += '<th>层</th><th>向</th><th title="该侧在绝对价区间内的 USDT；* 见表头说明">'+esc(MM_BRAND_OUR)+' USDT</th><th title="该侧在绝对价区间内的 USDT；* 见表头说明">币安 USDT</th><th>固量</th><th title="建议区间 + 理论档位数 + '+escAttr(MM_BRAND_OUR)+' 该侧委托量（币）">→ 建议</th>';
+  var colBandTitle = useBaseOpt ? ('该侧在绝对价区间内的 ' + baseLabOpt + ' 数量') : '该侧在绝对价区间内的 USDT';
+  var sugColTitle = useBaseOpt ? '建议区间 + 理论档位数' : ('建议区间 + 理论档位数 + ' + MM_BRAND_OUR + ' 该侧委托量（币）');
+  tbl += '<th>层</th><th>向</th><th title="'+escAttr(colBandTitle)+'；* 见表头说明">'+esc(MM_BRAND_OUR)+' '+(useBaseOpt ? esc(baseLabOpt) : 'USDT')+'</th>';
+  tbl += '<th title="'+escAttr(colBandTitle)+'；* 见表头说明">币安 '+(useBaseOpt ? esc(baseLabOpt) : 'USDT')+'</th><th>固量</th><th title="'+escAttr(sugColTitle)+'">→ 建议</th>';
   tbl += '</tr></thead><tbody>';
   var pricePrecUi = clampNumberPrecision(item.price_precision);
   sortBoxesForDisplay(boxes).forEach(function(box) {
     var isSell = (box.direction == -1 || box.direction == '-1');
     var dir = isSell ? '卖' : '买';
-    var dp = boxRowDepthPair(box, benchMidStr, ob, oa, bb, ba);
-    var ourDisp = formatBoxOptDepthUSDT(dp.ourU, dp.ourBandU);
-    var bnDisp = formatBoxOptDepthUSDT(dp.bnU, dp.bnBandU);
+    var dp = boxRowDepthPair(box, benchMidStr, ob, oa, bb, ba, useBaseOpt);
+    var ourDisp = formatBoxOptDepthCell(dp.ourU, dp.ourBandU, useBaseOpt, baseLabOpt, numPrec);
+    var bnDisp = formatBoxOptDepthCell(dp.bnU, dp.bnBandU, useBaseOpt, baseLabOpt, numPrec);
     var nf = scaleQtyRangeStrFriendly(box.number_float, k, numPrec);
     var nGrid = countPriceGridStepsForBox(box.price_float, pricePrecUi, benchMidStr);
     var sugExtra = [];
     if (nGrid != null) {
       sugExtra.push('<span class="sug-meta-line" title="按 price 步长在绝对价区间内的理论价格档位数">'+nGrid+' 档价</span>');
     }
-    if (dp.ourQty != null && isFinite(dp.ourQty) && dp.ourQty > 1e-12) {
+    if (!useBaseOpt && dp.ourQty != null && isFinite(dp.ourQty) && dp.ourQty > 1e-12) {
       sugExtra.push('<span class="sug-meta-line" title="'+escAttr(MM_BRAND_OUR+' API：该侧在该绝对价区间内委托数量（币）合计')+'">量 '+esc(formatQtyAtPrecision(dp.ourQty, numPrec))+'</span>');
     }
     var sugBody = '<div class="sug-val">'+esc(nf || '—')+'</div>';
@@ -2233,6 +2303,7 @@ async function applyBoxOptSuggestions(mode) {
 async function refreshDepthNow() {
   var item = getItem(curPid);
   if (!item) return;
+  var useBaseDepth = depthCompareUseBaseQty(item.symbol);
   var depthRefreshPid = item.pid;
   var sid = item.symbol_id;
   var bnSym = String(item.symbol||'').replace(/_/g,'').toUpperCase();
@@ -2254,7 +2325,7 @@ async function refreshDepthNow() {
 
     var bmid = mid;
     var rv = document.getElementById('depthRatioVal');
-    var o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
+    var o1 = calcBnDepth1Pct(our.bids, our.asks, bmid, useBaseDepth);
     var b1 = { bid: 0, ask: 0 };
     var rBid = null, rAsk = null, rMin = null;
 
@@ -2267,14 +2338,16 @@ async function refreshDepthNow() {
         bmid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
       }
       renderDepthBars('depthBnBars', bnBids, bnAsks, 28);
-      o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
-      b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid);
+      o1 = calcBnDepth1Pct(our.bids, our.asks, bmid, useBaseDepth);
+      b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid, useBaseDepth);
       rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
       rAsk = b1.ask > 0 ? o1.ask / b1.ask * 100 : null;
       rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
       if (rv) {
         rv.textContent = rMin != null ? rMin.toFixed(1) + '%' : '—';
-        rv.title = rMin != null ? MM_BRAND_OUR + '/币安 ±1% 带宽内深度占比（币安簿为 WS 增量维护）' : '缺 ' + MM_BRAND_OUR + ' 或币安深度，无法计算';
+        rv.title = rMin != null
+          ? (MM_BRAND_OUR + '/币安 ±1% 带宽内深度占比（按' + (useBaseDepth ? '基准币数量' : 'USDT') + '计；币安簿为 WS 增量维护）')
+          : '缺 ' + MM_BRAND_OUR + ' 或币安深度，无法计算';
       }
     } else {
       var bnJ = await fetch(BN_PROXY + encodeURIComponent(bnSym)).then(function(r){return r.json();});
@@ -2286,14 +2359,16 @@ async function refreshDepthNow() {
           bmid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
         }
         renderDepthBars('depthBnBars', bnBids, bnAsks, 28);
-        o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
-        b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid);
+        o1 = calcBnDepth1Pct(our.bids, our.asks, bmid, useBaseDepth);
+        b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid, useBaseDepth);
         rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
         rAsk = b1.ask > 0 ? o1.ask / b1.ask * 100 : null;
         rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
         if (rv) {
           rv.textContent = rMin != null ? rMin.toFixed(1) + '%' : '—';
-          rv.title = rMin != null ? MM_BRAND_OUR + '/币安 ±1% 带宽内深度占比，买卖取较小值' : '缺 ' + MM_BRAND_OUR + ' 或币安深度，无法计算';
+          rv.title = rMin != null
+            ? (MM_BRAND_OUR + '/币安 ±1% 带宽内深度占比（按' + (useBaseDepth ? '基准币数量' : 'USDT') + '计），买卖取较小值')
+            : '缺 ' + MM_BRAND_OUR + ' 或币安深度，无法计算';
         }
       } else {
         var elBn = document.getElementById('depthBnBars');
@@ -2308,8 +2383,8 @@ async function refreshDepthNow() {
           if (!bmid && bnBids.length && bnAsks.length) {
             bmid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
           }
-          o1 = calcBnDepth1Pct(our.bids, our.asks, bmid);
-          b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid);
+          o1 = calcBnDepth1Pct(our.bids, our.asks, bmid, useBaseDepth);
+          b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid, useBaseDepth);
           rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
           rAsk = b1.ask > 0 ? o1.ask / b1.ask * 100 : null;
           rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
@@ -2462,8 +2537,10 @@ async function runManualDepthDeviationScan() {
       }
       var rMin = null;
       if (mid > 0 && bnBids.length && bnAsks.length) {
-        var o10 = calcDepthBandUSDT(our.bids, our.asks, mid, frac);
-        var b10 = calcDepthBandUSDT(bnBids, bnAsks, mid, frac);
+        var useBaseScan = depthCompareUseBaseQty(item.symbol);
+        var bandFnScan = pickDepthBandFn(useBaseScan);
+        var o10 = bandFnScan(our.bids, our.asks, mid, frac);
+        var b10 = bandFnScan(bnBids, bnAsks, mid, frac);
         var rBid = b10.bid > 0 ? o10.bid / b10.bid * 100 : null;
         var rAsk = b10.ask > 0 ? o10.ask / b10.ask * 100 : null;
         rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
@@ -2479,7 +2556,7 @@ async function runManualDepthDeviationScan() {
         if (!our.bids.length && !our.asks.length) bits.push(MM_BRAND_OUR + ' 侧深度为空');
         if (!bnBids.length || !bnAsks.length) bits.push('币安侧深度为空');
         if (!(mid > 0)) bits.push('无有效中间价');
-        errHint = bits.length ? bits.join('；') : '价带内无法汇总 USDT 深度';
+        errHint = bits.length ? bits.join('；') : (depthCompareUseBaseQty(item.symbol) ? '价带内无法汇总基准币深度' : '价带内无法汇总 USDT 深度');
       }
       _depthDevByPid[pid] = { rMin: rMin, targetBnPct: targetBn, state: state, err: errHint || undefined };
     } catch (e) {
@@ -2845,6 +2922,46 @@ function closeBoxOptKPopover() {
   }
 }
 
+function initMmUiVersion() {
+  var v = window.MM_CONFIG && window.MM_CONFIG.uiVersion;
+  var el = document.getElementById('mmUiVersionCode');
+  if (el && v) el.textContent = v;
+}
+
+function copyMmUiVersion(ev) {
+  if (ev) ev.preventDefault();
+  var v = (window.MM_CONFIG && window.MM_CONFIG.uiVersion) || '';
+  var line = v ? ('MM UI ' + v) : '';
+  if (!line) {
+    toast('未配置 uiVersion');
+    return;
+  }
+  function done() { toast('已复制：' + line); }
+  function fallbackCopy() {
+    var ta = document.createElement('textarea');
+    ta.value = line;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      done();
+    } catch (e) {
+      toast('复制失败，请手动复制版本号');
+    }
+    document.body.removeChild(ta);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(line).then(done).catch(fallbackCopy);
+  } else {
+    fallbackCopy();
+  }
+}
+window.copyMmUiVersion = copyMmUiVersion;
+
 initMmEndpointSidebarForm();
 syncDepthDevBnTargetInput();
+initMmUiVersion();
 loadData();

@@ -1,5 +1,6 @@
 <?php
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
+define('MM_UI_VERSION', '1.4.0');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
@@ -91,6 +92,8 @@ html,body{
 /* 工具栏 */
 .toolbar{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
 .toolbar-title{font-size:14px;font-weight:700;color:var(--text);flex:1}
+.toolbar-version{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--text2)}
+.toolbar-version code{background:var(--bg4);padding:2px 8px;border-radius:6px;font-size:12px;color:var(--text)}
 .btn{padding:5px 12px;border-radius:6px;border:none;cursor:pointer;font-size:12px;font-weight:600;transition:.15s}
 .btn-primary{background:var(--blue);color:#fff}.btn-primary:hover{background:#1d4ed8}
 .btn-ghost{background:var(--bg2);border:1px solid var(--border);color:var(--text2)}.btn-ghost:hover{color:var(--text);background:var(--bg3)}
@@ -368,6 +371,10 @@ html,body{
   <div class="toolbar">
     <span class="toolbar-title">⚙️ 现货深度铺单配置</span>
     <button class="btn btn-primary" onclick="loadData()">🔄 刷新数据</button>
+    <div class="toolbar-version" title="前端界面版本，用于确认部署与逻辑是否已更新">
+      <span>version <code id="mmUiVersionCode"><?php echo htmlspecialchars(MM_UI_VERSION, ENT_QUOTES, 'UTF-8'); ?></code></span>
+      <button type="button" class="btn btn-ghost" id="mmCopyVersionBtn" onclick="copyMmUiVersion(event)">提交版本</button>
+    </div>
   </div>
 
   <div class="main-layout">
@@ -464,7 +471,8 @@ html,body{
 window.MM_CONFIG = {
   apiUrl: 'mm_api.php',
   exchangePriceList: 'https://app.nn88zl.com/spot/read/debug/exchangePriceList',
-  bnProxy: 'index.php?proxy=bn_depth&symbol='
+  bnProxy: 'index.php?proxy=bn_depth&symbol=',
+  uiVersion: <?php echo json_encode(MM_UI_VERSION, JSON_UNESCAPED_UNICODE); ?>
 };
 </script>
 <script src="mm_app.js" defer></script>
