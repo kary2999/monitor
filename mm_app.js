@@ -1060,8 +1060,20 @@ function sumBookSidesUSDT(bids, asks) {
   return { bidU: bidU, askU: askU };
 }
 
-/** bids 价高→低、asks 价低→高；refMid 为对比竖线锚定价（两侧累积在此闭合） */
-function buildCumulativeDepthPts(bids, asks, refMid) {
+function sumBookSidesBaseQty(bids, asks) {
+  var bidQ = 0, askQ = 0, i;
+  for (i = 0; i < (bids || []).length; i++) bidQ += parseFloat(bids[i][1]);
+  for (i = 0; i < (asks || []).length; i++) askQ += parseFloat(asks[i][1]);
+  return { bidQ: bidQ, askQ: askQ };
+}
+
+/**
+ * bids 价高→低、asks 价低→高；refMid 为对比竖线锚定价（两侧累积在此闭合）
+ * opts.cumInQuote：true=累计 USDT（价×量），false=累计基础资产数量（仅量，适用于 USDT 计价现货）
+ */
+function buildCumulativeDepthPts(bids, asks, refMid, opts) {
+  opts = opts || {};
+  var cumInQuote = opts.cumInQuote !== false;
   if (!bids || !bids.length || !asks || !asks.length) return null;
   var bestBid = parseFloat(bids[0][0]), bestAsk = parseFloat(asks[0][0]);
   var midUse = (refMid > 0 && isFinite(refMid)) ? refMid : (bestBid + bestAsk) / 2;
@@ -1070,13 +1082,15 @@ function buildCumulativeDepthPts(bids, asks, refMid) {
   var i, cum, ptsB = [], ptsA = [];
   cum = 0;
   for (i = bidsAsc.length - 1; i >= 0; i--) {
-    cum += parseFloat(bidsAsc[i][0]) * parseFloat(bidsAsc[i][1]);
+    var qb = parseFloat(bidsAsc[i][1]);
+    cum += cumInQuote ? parseFloat(bidsAsc[i][0]) * qb : qb;
     ptsB.push({ p: parseFloat(bidsAsc[i][0]), c: cum });
   }
   ptsB.reverse();
   cum = 0;
   for (i = 0; i < asksAsc.length; i++) {
-    cum += parseFloat(asksAsc[i][0]) * parseFloat(asksAsc[i][1]);
+    var qa = parseFloat(asksAsc[i][1]);
+    cum += cumInQuote ? parseFloat(asksAsc[i][0]) * qa : qa;
     ptsA.push({ p: parseFloat(asksAsc[i][0]), c: cum });
   }
   var pMin = ptsB.length ? ptsB[0].p : bestBid;
@@ -1085,17 +1099,74 @@ function buildCumulativeDepthPts(bids, asks, refMid) {
   pMin = Math.min(pMin, midUse * 0.9995);
   pMax = Math.max(pMax, midUse * 1.0005);
   var maxC = Math.max(ptsB.length ? ptsB[ptsB.length - 1].c : 0, ptsA.length ? ptsA[ptsA.length - 1].c : 0, 1);
-  return { ptsB: ptsB, ptsA: ptsA, pMin: pMin, pMax: pMax, maxC: maxC, bestBid: bestBid, bestAsk: bestAsk, midUse: midUse };
+  return { ptsB: ptsB, ptsA: ptsA, pMin: pMin, pMax: pMax, maxC: maxC, bestBid: bestBid, bestAsk: bestAsk, midUse: midUse, cumInQuote: cumInQuote };
+}
+
+/** 当前价窗内累积量的最大值，用于纵轴缩放（避免横轴收窄后曲线仍被全簿 max 压扁） */
+function maxDepthCumInPriceWindow(ptsB, ptsA, pLo, pHi) {
+  var m = 0;
+  function scan(pts) {
+    (pts || []).forEach(function(pt) {
+      if (pt.p >= pLo && pt.p <= pHi && pt.c > m) m = pt.c;
+    });
+  }
+  scan(ptsB);
+  scan(ptsA);
+  return m > 0 ? m : 0;
+}
+
+/** USDT 等稳定币计价现货：深度对比图用基础币累计量，而非价×量(USDT) */
+function depthCompareUseBaseQty(symbol) {
+  var parts = String(symbol || '').split('_');
+  if (parts.length >= 2) {
+    var q = parts[parts.length - 1].toUpperCase();
+    if (q === 'USDT' || q === 'USDC' || q === 'BUSD' || q === 'FDUSD' || q === 'TUSD') return true;
+  }
+  return false;
+}
+
+/** 展示名如 BTC */
+function depthCompareBaseAssetFromSymbol(symbol) {
+  var parts = String(symbol || '').split('_');
+  if (parts.length >= 2) {
+    var q = parts[parts.length - 1].toUpperCase();
+    if (q === 'USDT' || q === 'USDC' || q === 'BUSD' || q === 'FDUSD' || q === 'TUSD') {
+      return (parts[0] || '币').toUpperCase();
+    }
+  }
+  var c = String(symbol || '').replace(/_/g, '').toUpperCase();
+  if (c.length > 4 && c.endsWith('USDT')) return c.slice(0, -4);
+  return '币';
+}
+
+/** 与 calcDepthBandUSDT 对称，但统计基础资产数量（币） */
+function calcDepthBandBaseQty(bids, asks, mid, frac) {
+  if (!(mid > 0) || !(frac >= 0)) return { bid: 0, ask: 0 };
+  var low = mid * (1 - frac), high = mid * (1 + frac);
+  var bidQ = 0, askQ = 0, i, p;
+  for (i = 0; i < bids.length; i++) {
+    p = parseFloat(bids[i][0]);
+    if (p >= low && p <= mid) bidQ += parseFloat(bids[i][1]);
+  }
+  for (i = 0; i < asks.length; i++) {
+    p = parseFloat(asks[i][0]);
+    if (p >= mid && p <= high) askQ += parseFloat(asks[i][1]);
+  }
+  return { bid: bidQ, ask: askQ };
 }
 
 function renderDepthChartsFooter(ourBids, ourAsks, ourMid, bnBids, bnAsks, bnMid, stats) {
   var footOur = document.getElementById('depthOurFoot');
   var footBn = document.getElementById('depthBnFoot');
+  var stItem = getItem(curPid);
+  var baseLab = stItem ? depthCompareBaseAssetFromSymbol(stItem.symbol) : '币';
+  var useBaseFoot = stItem && depthCompareUseBaseQty(stItem.symbol);
   if (footOur) {
     if (ourBids && ourBids.length && ourAsks && ourAsks.length) {
       var bestBid = parseFloat(ourBids[0][0]), bestAsk = parseFloat(ourAsks[0][0]);
       var mp = (ourMid > 0 && isFinite(ourMid)) ? ourMid : (bestBid + bestAsk) / 2;
       var t = sumBookSidesUSDT(ourBids, ourAsks);
+      var tq = sumBookSidesBaseQty(ourBids, ourAsks);
       var pv = pickFirstStat(stats, ['pv', 'PV', 'page_pv', 'pagePv']);
       var uv = pickFirstStat(stats, ['uv', 'UV', 'unique_visitor', 'unique_visitors', 'uniqueVisitor']);
       var on = pickFirstStat(stats, ['order_num', 'orderNum']);
@@ -1103,7 +1174,11 @@ function renderDepthChartsFooter(ourBids, ourAsks, ourMid, bnBids, bnAsks, bnMid
       if (pv != null || uv != null) {
         row2 += '<span class="dof-pvuv" title="来自 depth API data.stats（若后端未返回则显示 —）">PV ' + esc(String(pv != null ? pv : '—')) + ' · UV ' + esc(String(uv != null ? uv : '—')) + '</span>';
       }
-      row2 += '<span title="全簿买/卖侧累计 USDT">总买 ' + esc(formatDepthCompact(t.bidU)) + ' · 总卖 ' + esc(formatDepthCompact(t.askU)) + '</span>';
+      if (useBaseFoot) {
+        row2 += '<span title="全簿买/卖侧基础资产数量（' + escAttr(baseLab) + '），与曲线一致">总买 ' + esc(formatDepthCompact(tq.bidQ)) + ' · 总卖 ' + esc(formatDepthCompact(tq.askQ)) + ' ' + esc(baseLab) + '</span>';
+      } else {
+        row2 += '<span title="全簿买/卖侧累计 USDT">总买 ' + esc(formatDepthCompact(t.bidU)) + ' · 总卖 ' + esc(formatDepthCompact(t.askU)) + '</span>';
+      }
       if (on != null) row2 += ' · <span title="stats.order_num">挂单 ' + esc(String(on)) + '</span>';
       row2 += '</div>';
       footOur.innerHTML = '<div class="dof-row1">' +
@@ -1263,8 +1338,13 @@ function renderDepthCompareChart() {
   if (!(refMid > 0) && ob.length && oa.length) {
     refMid = (parseFloat(ob[0][0]) + parseFloat(oa[0][0])) / 2;
   }
-  var our = buildCumulativeDepthPts(ob, oa, refMid);
-  var bn = (bb.length && ba.length) ? buildCumulativeDepthPts(bb, ba, refMid) : null;
+  var dcItem = getItem(curPid);
+  var dcSym = dcItem ? dcItem.symbol : '';
+  var useBaseCurve = dcItem && depthCompareUseBaseQty(dcSym);
+  var baseLabCurve = depthCompareBaseAssetFromSymbol(dcSym);
+  var curveOpts = { cumInQuote: !useBaseCurve };
+  var our = buildCumulativeDepthPts(ob, oa, refMid, curveOpts);
+  var bn = (bb.length && ba.length) ? buildCumulativeDepthPts(bb, ba, refMid, curveOpts) : null;
   renderDepthChartsFooter(ob, oa, bmid, bb, ba, bmid, _lastOurDepthStats || {});
 
   var dpr = typeof window.devicePixelRatio === 'number' ? window.devicePixelRatio : 1;
@@ -1302,9 +1382,12 @@ function renderDepthCompareChart() {
     }
     if (!(pMax > pMin)) pMax = pMin * 1.001;
   }
-  var maxC = our.maxC * 1.02;
-  if (bn) maxC = Math.max(maxC, bn.maxC * 1.02);
-  maxC = Math.max(maxC, 1);
+  var maxC = maxDepthCumInPriceWindow(our.ptsB, our.ptsA, pMin, pMax);
+  if (bn) maxC = Math.max(maxC, maxDepthCumInPriceWindow(bn.ptsB, bn.ptsA, pMin, pMax));
+  if (!(maxC > 0)) {
+    maxC = Math.max(our.maxC || 0, bn ? (bn.maxC || 0) : 0, 1);
+  }
+  maxC = Math.max(maxC * 1.02, 1e-12);
   function xOf(price) {
     return padL + (price - pMin) / (pMax - pMin) * W;
   }
@@ -1340,7 +1423,7 @@ function renderDepthCompareChart() {
   ctx.translate(12, padT + H / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = 'center';
-  ctx.fillText('累计 USDT', 0, 0);
+  ctx.fillText(useBaseCurve ? ('累计 ' + baseLabCurve) : '累计 USDT', 0, 0);
   ctx.restore();
   ctx.textAlign = 'left';
   ctx.fillText(formatDepthCompact(maxC), padL, padT - 2);
@@ -1371,7 +1454,9 @@ function renderDepthCompareChart() {
     H: H,
     cssW: cssW,
     cssH: cssH,
-    hasBn: !!bn
+    hasBn: !!bn,
+    tooltipBaseQty: useBaseCurve,
+    baseLabel: baseLabCurve
   };
 }
 
@@ -1398,15 +1483,17 @@ function onDepthCompareCanvasMove(ev) {
   lines.push('对比参考价 <b>' + formatDepthPriceTip(meta.refMid) + '</b>');
   lines.push('— ' + MM_BRAND_OUR + ' —');
   var bandMid = meta.refMid > 0 && isFinite(meta.refMid) ? meta.refMid : (meta.ourMid > 0 ? meta.ourMid : 0);
+  var bandFn = meta.tooltipBaseQty ? calcDepthBandBaseQty : calcDepthBandUSDT;
+  var unitHint = meta.tooltipBaseQty ? (' ' + (meta.baseLabel || '币')) : ' USDT';
   DEPTH_COVERAGE_TIERS.forEach(function(tier) {
-    var o = calcDepthBandUSDT(window._depthLastOurBids || [], window._depthLastOurAsks || [], bandMid, tier.frac);
-    lines.push(formatBandPctForTip(tier.frac) + ' : ' + formatDepthCompact(o.bid) + ' / ' + formatDepthCompact(o.ask));
+    var o = bandFn(window._depthLastOurBids || [], window._depthLastOurAsks || [], bandMid, tier.frac);
+    lines.push(formatBandPctForTip(tier.frac) + ' : ' + formatDepthCompact(o.bid) + ' / ' + formatDepthCompact(o.ask) + unitHint);
   });
   if (meta.hasBn) {
     lines.push('— Binance —');
     DEPTH_COVERAGE_TIERS.forEach(function(tier) {
-      var b = calcDepthBandUSDT(window._depthLastBnBids || [], window._depthLastBnAsks || [], bandMid, tier.frac);
-      lines.push(formatBandPctForTip(tier.frac) + ' : ' + formatDepthCompact(b.bid) + ' / ' + formatDepthCompact(b.ask));
+      var b = bandFn(window._depthLastBnBids || [], window._depthLastBnAsks || [], bandMid, tier.frac);
+      lines.push(formatBandPctForTip(tier.frac) + ' : ' + formatDepthCompact(b.bid) + ' / ' + formatDepthCompact(b.ask) + unitHint);
     });
   }
   tip.innerHTML = lines.join('<br>');
@@ -1666,12 +1753,12 @@ function renderDetail() {
   html += '<label title="价格横轴为「对比参考价」对称 ± 本百分比，与订单簿实际最远档无关">横轴 ± <input type="number" id="depthCompareSpanPct" min="'+DEPTH_COMPARE_SPAN_MIN+'" max="'+DEPTH_COMPARE_SPAN_MAX+'" step="1" value="'+DEPTH_COMPARE_SPAN_DEF+'" style="width:44px;margin:0 4px" oninput="onDepthCompareSpanInput()"> %</label>';
   html += '<button type="button" class="btn btn-ghost" style="font-size:11px;padding:4px 10px" onclick="syncDepthCompareRefFromMid()">同步 Mid</button>';
   html += '<button type="button" class="btn btn-primary" style="font-size:11px;padding:4px 10px" onclick="saveDepthCompareRefFromInput()">应用参考价</button>';
-  html += '<span class="depth-compare-curve-hint" title="下层半透明为 Binance 深度，上层为 '+escAttr(MM_BRAND_OUR)+' API；虚线为参考价。">同图叠加对比 · 悬停看分带宽 USDT</span>';
+  html += '<span class="depth-compare-curve-hint" title="下层半透明为 Binance，上层为 '+escAttr(MM_BRAND_OUR)+'；虚线=参考价。USDT 等现货对纵轴与悬停为基准币累计量。">同图叠加对比 · 悬停看分带宽累计量</span>';
   html += '</div>';
   html += '<div class="depth-our-chart-wrap"><canvas id="depthCompareCanvas" width="720" height="240"></canvas></div>';
   html += '<div class="depth-our-foot" id="depthOurFoot"></div>';
   html += '<div class="depth-bn-foot" id="depthBnFoot"></div>';
-  html += '<p class="depth-legend depth-legend-compact" style="padding:4px 10px 10px;margin:0" title="stats 含 pv/uv 时展示在 '+escAttr(MM_BRAND_OUR)+' 行；总买/卖为全簿 USDT 累计。">PV/UV 来自 depth API stats；总买、总卖为 '+esc(MM_BRAND_OUR)+' 全簿 USDT</p>';
+  html += '<p class="depth-legend depth-legend-compact" style="padding:4px 10px 10px;margin:0" title="stats 含 pv/uv 时展示在 '+escAttr(MM_BRAND_OUR)+' 行；USDT 等现货对总买/卖为全簿基准币数量，否则为 USDT。">PV/UV 来自 depth API stats；总买、总卖为全簿累计（USDT 现货对为基准币量）</p>';
   html += '</div></div>';
   html += '<div id="depthOurTooltip" class="depth-our-tooltip"></div></div>';
 
