@@ -4,6 +4,14 @@
  *
  * price_float 等若用 MySQL FLOAT/DOUBLE 会丢精度，建议 VARCHAR 或 DECIMAL(38,18)。
  */
+// 必须早于任何 include：禁止把 Warning/Notice 打到响应体，否则前端 JSON.parse 失败（仍可按 log_errors 记日志）
+if (function_exists('ini_set')) {
+    @ini_set('display_errors', '0');
+}
+if (function_exists('ini_set')) {
+    @ini_set('log_errors', '1');
+}
+
 require_once __DIR__ . '/acl_check.php';
 session_start();
 

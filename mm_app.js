@@ -143,7 +143,15 @@ async function saveMmEndpointConfig() {
     fd.append('depth_upstream', i4 && i4.value ? String(i4.value).trim() : '');
     fd.append('exchange_price_list', i2 && i2.value ? String(i2.value).trim() : '');
     var pr = await fetch(apiPost, { method: 'POST', body: fd });
-    var pj = await pr.json();
+    var raw = await pr.text();
+    var pj;
+    try {
+      pj = JSON.parse(raw);
+    } catch (parseErr) {
+      var hint = raw.replace(/\s+/g, ' ').trim().slice(0, 200);
+      toast('⚠️ 服务端返回非 JSON（多为 PHP 告警或权限错误）：' + (hint || '(空响应)') + ' — 请给 ' + apiPost + ' 同目录下 data/ 写权限或设 MM_ENDPOINTS_FILE（浏览器本地仍已保存）');
+      return;
+    }
     if (!pj || !pj.ok) {
       toast('⚠️ 服务端未写入中转地址：' + (pj && pj.error ? pj.error : '未知错误') + '（浏览器本地仍已保存）');
       return;
