@@ -767,13 +767,36 @@ function roundQtyFriendly(n, numberPrecision) {
   return roundToQtyPrecision(sign * y, numberPrecision);
 }
 
+/**
+ * 缩量（k<1）时的友好进位：与 roundQtyFriendly 档位一致，但用 floor 向零靠档。
+ * 避免 Math.round(9.9)=10 导致「建议区间」与原文一致、等比例缩小看起来无效。
+ */
+function roundQtyFriendlyShrink(n, numberPrecision) {
+  var r = roundToQtyPrecision(n, numberPrecision);
+  if (!isFinite(r)) return r;
+  if (r === 0) return 0;
+  var x = Math.abs(r);
+  var sign = r < 0 ? -1 : 1;
+  var y;
+  if (x >= 200) y = Math.floor(x / 10) * 10;
+  else if (x >= 50) y = Math.floor(x / 5) * 5;
+  else if (x >= 15) y = Math.floor(x / 5) * 5;
+  else if (x >= 5) y = Math.floor(x);
+  else if (x >= 1) y = Math.floor(x * 2) / 2;
+  else if (x >= 0.2) y = Math.floor(x * 10 + 1e-12) / 10;
+  else if (x >= 0.05) y = Math.floor(x * 20 + 1e-12) / 20;
+  else return r;
+  return roundToQtyPrecision(sign * y, numberPrecision);
+}
+
 function scaleQtyRangeStrFriendly(raw, k, numberPrecision) {
   var s = scaleQtyRangeStr(raw, k, numberPrecision);
   if (!s) return null;
   var r = parseNumericRange(s);
   if (!r) return s;
-  var lo = roundQtyFriendly(r.lo, numberPrecision);
-  var hi = roundQtyFriendly(r.hi, numberPrecision);
+  var rf = k < 1 ? roundQtyFriendlyShrink : roundQtyFriendly;
+  var lo = rf(r.lo, numberPrecision);
+  var hi = rf(r.hi, numberPrecision);
   if (!isFinite(lo) || !isFinite(hi)) return s;
   if (lo > hi) { var t = lo; lo = hi; hi = t; }
   return formatQtyRangeAtPrecision(lo, hi, numberPrecision);
@@ -2292,10 +2315,10 @@ function updateDepthOptimizationHints() {
   var tbl = '';
   var hdTip = useBaseOpt
     ? (MM_BRAND_OUR + '/币安：统计该层方向在绝对价区间内的 ' + baseLabOpt + ' 数量；若本侧为 0 且带 *，表示区间内买卖两侧合计（基准币）。'
-      + ' k = 「深度目标占比」÷ 当前 ±1% ' + MM_BRAND_OUR + '/币安较小侧占比；建议固量 ≈ 原固量×k，经 5/10 友好进位并按 number_precision 量化。'
+      + ' k = 「深度目标占比」÷ 当前 ±1% ' + MM_BRAND_OUR + '/币安较小侧占比；建议固量 ≈ 原固量×k，经 5/10 友好进位并按 number_precision 量化（k<1 时向下靠档，保证缩量可见）。'
       + ' 应用选中/全部应用会同时写入 number_float 与 change_number_float（第 1、2 层除外，见下）。一单一档粗算约 400～850 笔。')
     : (MM_BRAND_OUR + '/币安：默认统计该层方向在绝对价区间内的 USDT；若本侧为 0 且带 *，表示区间内买卖两侧合计。'
-      + ' k = 「深度目标占比」÷ 当前 ±1% ' + MM_BRAND_OUR + '/币安较小侧占比；建议固量 ≈ 原固量×k，经 5/10 友好进位并按 number_precision 量化。'
+      + ' k = 「深度目标占比」÷ 当前 ±1% ' + MM_BRAND_OUR + '/币安较小侧占比；建议固量 ≈ 原固量×k，经 5/10 友好进位并按 number_precision 量化（k<1 时向下靠档，保证缩量可见）。'
       + ' 应用选中/全部应用会同时写入 number_float 与 change_number_float（第 1、2 层除外，见下）。一单一档粗算约 400～850 笔。');
   tbl += '<div class="box-depth-opt-hd" title="'+escAttr(hdTip)+'">';
   tbl += '📐 <b>固量优化</b> ';
@@ -3002,7 +3025,7 @@ function openBoxOptKHelp(ev) {
   var pill = document.querySelector('#boxDepthOptPanel .box-opt-kpill');
   var ktxt = pill ? pill.textContent.replace(/\s+/g, '') : 'k';
   body.innerHTML = '<p><strong>' + esc(ktxt) + '</strong> 怎么算：用详情里「深度目标」的百分比，除以当前 '+esc(MM_BRAND_OUR)+' 相对 Binance 在 <strong>±1% 价格带</strong> 内的<strong>较小侧占比</strong>。</p>' +
-    '<p><strong>用来做什么：</strong>把每层 Box 的 <code>number_float</code>（固量区间）整体乘以这个 k，再经 5/10 友好进位和数量精度，就是表格「→ 建议」列。<strong>k &gt; 1</strong> 一般表示要加厚深度，<strong>k &lt; 1</strong> 表示可缩量。</p>' +
+    '<p><strong>用来做什么：</strong>把每层 Box 的 <code>number_float</code>（固量区间）整体乘以这个 k，再经 5/10 友好进位和数量精度，就是表格「→ 建议」列。<strong>k &gt; 1</strong> 一般表示要加厚深度，<strong>k &lt; 1</strong> 表示可缩量；缩量时进位<strong>向下靠档</strong>，避免四舍五入把小幅缩小「弹回」成原区间。</p>' +
     '<p><strong>落库：</strong>点「应用选中」或「全部应用」会同时更新 <code>number_float</code> 与 <code>change_number_float</code>。</p>';
   pop.classList.add('open');
   pop.setAttribute('aria-hidden', 'false');
