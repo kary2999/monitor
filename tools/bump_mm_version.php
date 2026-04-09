@@ -8,10 +8,8 @@
  *   php tools/bump_mm_version.php minor    # 次版本 +1，修订归零
  *   php tools/bump_mm_version.php major    # 主版本 +1，其余归零
  *
- * 每次提交都要动版本时，可启用仓库钩子（仅需配置一次）：
- *   git config core.hooksPath .githooks
- *   chmod +x .githooks/pre-commit
- * 之后每次 git commit 会自动执行本脚本并暂存 mm.php。
+ * 每次提交都要动版本时，在本仓库执行一次 ./install-hooks.sh（或 git config --local core.hooksPath .githooks）。
+ * 若全局已设 core.hooksPath=~/.git-hooks，必须用 --local 指向本仓库 .githooks，否则自动升版不会执行。
  */
 declare(strict_types=1);
 
