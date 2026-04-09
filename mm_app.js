@@ -1967,18 +1967,15 @@ function renderDetail() {
   html += '<button type="button" class="btn-box-icon-refresh" onclick="loadData()" title="刷新数据">🔄</button>';
   html += '</div>';
   html += '<div class="box-toolbar box-toolbar-compact">';
-  html += '<span class="box-toolbar-hint">点击单元格编辑 · 行末图标打开整行表单</span>';
+  html += '<span class="box-toolbar-hint">固量：点击编辑，或拖左侧手柄 <span class="box-nf-drag-ico">⠿</span> 等比例缩放（左缩右放）</span>';
   html += '</div>';
-  html += '<details class="box-depth-fold" open><summary class="box-depth-sum">📐 固量优化建议（可折叠）</summary>';
-  html += '<div id="boxDepthOptPanel" class="box-depth-opt"></div>';
-  html += '</details>';
 
   var pricePrecUi = clampNumberPrecision(item.price_precision);
   var boxesOrdered = sortBoxesForDisplay(boxes);
 
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
-    html += '<th>方向</th><th>层</th><th>委笔数<br><span class="th-sub">deep 命中 / 配置</span></th><th>价格区间<br><span class="th-sub">真实波动价（精度'+esc(String(pricePrecUi))+'）</span></th><th>相对 Mid%</th><th>固量区间</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th></th>';
+    html += '<th>方向</th><th>层</th><th>委笔数<br><span class="th-sub">deep 命中 / 配置</span></th><th>价格区间<br><span class="th-sub">真实波动价（精度'+esc(String(pricePrecUi))+'）</span></th><th>相对 Mid%</th><th>固量区间</th><th title="k = 深度目标% ÷ ±1% 较小侧占比（与深度区摘要一致）">k 建议</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th></th>';
     html += '</tr></thead><tbody>';
     boxesOrdered.forEach(function(box) {
       var isSell = (box.direction==-1||box.direction=='-1');
@@ -2004,7 +2001,11 @@ function renderDetail() {
       }
       html += '</td>';
       html += '<td style="font-size:11px;color:var(--text2)">'+esc(pctTxt||'—')+'</td>';
-      html += '<td><span class="editable" data-raw="'+escAttr(String(box.number_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'number_float\',this)">'+esc(box.number_float)+'</span></td>';
+      html += '<td class="box-nf-cell"><div class="box-nf-row">';
+      html += '<button type="button" class="box-nf-drag" data-box-id="'+escAttr(String(box.box_id))+'" title="拖动：左缩右放（等比例）" aria-label="拖动调整固量">⠿</button>';
+      html += '<span class="editable box-nf-val" data-raw="'+escAttr(String(box.number_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'number_float\',this)">'+esc(box.number_float)+'</span>';
+      html += '</div></td>';
+      html += '<td class="box-k-sug-cell"><span class="box-k-sug" data-box-id="'+escAttr(String(box.box_id))+'" onclick="showBoxKHelp(event)" role="button" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();showBoxKHelp(event);}">—</span></td>';
       html += '<td><span class="editable" data-raw="'+escAttr(String(box.change_trust_num))+'" onclick="openBoxEdit('+box.box_id+',\'change_trust_num\',this)">'+box.change_trust_num+'</span></td>';
       html += '<td><span class="editable" data-raw="'+escAttr(String(box.change_number_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'change_number_float\',this)">'+esc(box.change_number_float)+'</span></td>';
       html += '<td><span class="editable" data-raw="'+escAttr(String(box.change_survival_time||''))+'" onclick="openBoxEdit('+box.box_id+',\'change_survival_time\',this)">'+esc(box.change_survival_time)+'</span></td>';
@@ -2021,6 +2022,7 @@ function renderDetail() {
   document.getElementById('detail').innerHTML = html;
   restoreDepthGoalPctInput();
   restoreDepthCompareSpanInput();
+  ensureBoxNfDragInstalled();
   updateDepthOptimizationHints();
   initDepthPanel(item, benchMid);
 }
@@ -2174,49 +2176,138 @@ function onDepthGoalPctInput() {
   updateDepthOptimizationHints();
 }
 
-/** 第 1、2 层近盘，禁止「应用选中/全部应用」批量写库，仅能手改，避免盘口剧变、空档 */
-function boxDomIsProtectedBatch(dom) {
-  var n = parseFloat(dom);
-  return isFinite(n) && (n === 1 || n === 2);
+var _mmNfDrag = null;
+
+function ensureBoxNfDragInstalled() {
+  if (window._mmBoxNfDragInstalled) return;
+  window._mmBoxNfDragInstalled = true;
+  document.addEventListener('pointerdown', onBoxNfPointerDown, true);
+  document.addEventListener('pointermove', onBoxNfPointerMove, true);
+  document.addEventListener('pointerup', onBoxNfPointerUp, true);
+  document.addEventListener('pointercancel', onBoxNfPointerUp, true);
 }
 
-/** 固量优化表重绘前保存已勾选 box_id，重绘后恢复（避免深度轮询清空选择） */
-function snapshotBoxOptSelections() {
-  var panel = document.getElementById('boxDepthOptPanel');
-  var ids = new Set();
-  if (!panel) return { ids: ids };
-  panel.querySelectorAll('tbody tr[data-box-id]').forEach(function(tr) {
-    var id = tr.getAttribute('data-box-id');
-    var c = tr.querySelector('.box-opt-chk');
-    if (id && c && c.checked) ids.add(String(id));
-  });
-  return { ids: ids };
+function onBoxNfPointerDown(ev) {
+  var btn = ev.target.closest('.box-nf-drag');
+  if (!btn || !document.getElementById('detail') || !document.getElementById('detail').contains(btn)) return;
+  var boxId = btn.getAttribute('data-box-id');
+  var row = btn.closest('.box-nf-row');
+  var span = row ? row.querySelector('.box-nf-val') : null;
+  if (!boxId || !span) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  var raw = String(span.getAttribute('data-raw') || '').trim();
+  if (!raw || raw === '—') {
+    toast('请先点击固量单元格填写「数字-数字」区间');
+    return;
+  }
+  var rng = parseNumericRange(raw);
+  if (!rng) {
+    toast('固量格式须为 数字-数字，例如 10-100');
+    return;
+  }
+  var bx = getBoxById(parseInt(boxId, 10));
+  var st = bx ? getItem(bx.pid) : getItem(curPid);
+  var numPrec = st && st.number_precision != null ? st.number_precision : 8;
+  var pricePrec = st && st.price_precision != null ? st.price_precision : 8;
+  _mmNfDrag = {
+    captureEl: btn,
+    boxId: boxId,
+    span: span,
+    tr: btn.closest('tr'),
+    lo0: rng.lo,
+    hi0: rng.hi,
+    numPrec: numPrec,
+    pricePrec: pricePrec,
+    startX: ev.clientX,
+    backupRaw: raw,
+    backupText: span.textContent,
+    lastScale: 1
+  };
+  try {
+    btn.setPointerCapture(ev.pointerId);
+  } catch (e) {}
+  document.body.classList.add('mm-nf-dragging');
+  if (_mmNfDrag.tr) _mmNfDrag.tr.classList.add('box-nf-row-active');
 }
 
-function applyBoxOptSelections(sel) {
-  if (!sel || !sel.ids || sel.ids.size === 0) return;
-  var panel = document.getElementById('boxDepthOptPanel');
-  if (!panel) return;
-  var nEn = 0, mCk = 0;
-  panel.querySelectorAll('tbody tr[data-box-id]').forEach(function(tr) {
-    var id = tr.getAttribute('data-box-id');
-    var c = tr.querySelector('.box-opt-chk');
-    if (!id || !c) return;
-    if (c.disabled) {
-      c.checked = false;
-      return;
-    }
-    nEn++;
-    var on = sel.ids.has(String(id));
-    c.checked = on;
-    if (on) mCk++;
-  });
-  var allEl = panel.querySelector('#boxOptChkAll');
-  if (allEl && nEn > 0) allEl.checked = mCk === nEn;
+function onBoxNfPointerMove(ev) {
+  if (!_mmNfDrag) return;
+  var dx = ev.clientX - _mmNfDrag.startX;
+  var scale = Math.exp(dx * 0.0028);
+  if (scale < 0.02) scale = 0.02;
+  if (scale > 100) scale = 100;
+  _mmNfDrag.lastScale = scale;
+  var lo = roundToQtyPrecision(_mmNfDrag.lo0 * scale, _mmNfDrag.numPrec);
+  var hi = roundToQtyPrecision(_mmNfDrag.hi0 * scale, _mmNfDrag.numPrec);
+  if (lo > hi) {
+    var t = lo;
+    lo = hi;
+    hi = t;
+  }
+  _mmNfDrag.span.textContent = formatQtyRangeAtPrecision(lo, hi, _mmNfDrag.numPrec);
+}
+
+function onBoxNfPointerUp(ev) {
+  if (!_mmNfDrag) return;
+  var drag = _mmNfDrag;
+  _mmNfDrag = null;
+  document.body.classList.remove('mm-nf-dragging');
+  if (drag.tr) drag.tr.classList.remove('box-nf-row-active');
+  try {
+    if (drag.captureEl && ev.pointerId != null) drag.captureEl.releasePointerCapture(ev.pointerId);
+  } catch (e2) {}
+  var dx = ev.clientX - drag.startX;
+  var scale = drag.lastScale;
+  if (Math.abs(dx) < 3 && Math.abs(scale - 1) < 1e-4) {
+    drag.span.textContent = drag.backupText;
+    drag.span.setAttribute('data-raw', drag.backupRaw);
+    return;
+  }
+  var lo = roundToQtyPrecision(drag.lo0 * scale, drag.numPrec);
+  var hi = roundToQtyPrecision(drag.hi0 * scale, drag.numPrec);
+  if (lo > hi) {
+    var t2 = lo;
+    lo = hi;
+    hi = t2;
+  }
+  var merged = normalizeRangeFieldValue('number_float', formatQtyRangeAtPrecision(lo, hi, drag.numPrec), drag.pricePrec);
+  if (!merged || merged === drag.backupRaw) {
+    drag.span.textContent = drag.backupText;
+    drag.span.setAttribute('data-raw', drag.backupRaw);
+    return;
+  }
+  saveBoxNumberFloatRange(drag.boxId, merged, drag.backupRaw, drag.backupText, drag.span);
+}
+
+async function saveBoxNumberFloatRange(boxId, mergedVal, backupRaw, backupText, spanEl) {
+  var fd = new FormData();
+  fd.append('action', 'update_box_row');
+  fd.append('box_id', boxId);
+  fd.append('fields', JSON.stringify({ number_float: mergedVal, change_number_float: mergedVal }));
+  try {
+    var r = await fetch(getEffectiveMmApi(), { method: 'POST', body: fd }).then(function(res) { return res.json(); });
+    if (!r.ok) throw new Error(r.error || 'fail');
+    toast('✅ 固量已更新');
+    spanEl.setAttribute('data-raw', mergedVal);
+    loadData();
+  } catch (e) {
+    toast('❌ ' + (e.message || e));
+    spanEl.textContent = backupText;
+    spanEl.setAttribute('data-raw', backupRaw);
+  }
+}
+
+function showBoxKHelp(ev) {
+  if (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+  toast('k = 深度目标(%) ÷ 当前 ±1% 带宽内「较小侧」占比(' + MM_BRAND_OUR + '/币安)。各档相同；固量可拖动手柄等比缩放，或按 k×原固量自行估算。');
 }
 
 /**
- * 根据 ±1% 深度占比与目标占比，生成文案 + 各 Box 等比调整参考（不自动写库）
+ * 深度区摘要 + Box 表「k 建议」列（无单独固量优化表）
  */
 function updateDepthOptimizationHints() {
   var goalEl = document.getElementById('depthTargetGoalPct');
@@ -2231,7 +2322,6 @@ function updateDepthOptimizationHints() {
 
   var br = document.getElementById('depthRatioBreakdown');
   var sum = document.getElementById('depthOptSummary');
-  var boxPanel = document.getElementById('boxDepthOptPanel');
   var snap = window._lastDepthRatio;
   if (br) {
     br.removeAttribute('title');
@@ -2247,174 +2337,35 @@ function updateDepthOptimizationHints() {
       br.title = useBaseOpt ? '展示买侧/卖侧占比及币安 ±1% 带宽内基准币数量深度。' : '展示买侧/卖侧占比及币安 ±1% 带宽内 USDT 深度。';
     }
   }
-  if (!sum || !boxPanel) return;
+  if (!sum) return;
 
-  var selSnap = snapshotBoxOptSelections();
-
-  if (!snap || !(snap.bmid > 0) || !snap.b1) {
-    sum.innerHTML = '<span class="depth-opt-muted">暂无优化系数</span>';
-    sum.title = '需要币安深度与有效中间价；请先刷新深度。';
-    boxPanel.innerHTML = '';
-    applyBoxOptSelections(selSnap);
-    return;
-  }
-  sum.title = '基于 ±1% 深度占比与下方「深度目标」的固量调整参考，不会自动写库。';
-
-  var rMin = snap.rMin;
+  var rMin = snap && snap.rMin != null ? snap.rMin : null;
   var k = null;
-  if (rMin != null && rMin > 1e-6) {
+  if (snap && snap.bmid > 0 && snap.b1 && rMin != null && rMin > 1e-6) {
     k = goal / rMin;
   }
 
-  var lines = [];
-  if (rMin == null) {
-    lines.push('<span title="缺 '+escAttr(MM_BRAND_OUR)+' 或币安某一侧深度">无较小侧占比</span>');
-  } else if (rMin <= 1e-6) {
-    lines.push('±1% 内 ' + MM_BRAND_OUR + ' 相对币安极低 · 目标 ' + goal + '%');
-    var bnWeak = Math.min(snap.b1.bid, snap.b1.ask);
-    if (bnWeak > 0) {
-      var need = (goal / 100) * bnWeak;
-      var needLbl = useBaseOpt ? ('较弱侧 ' + baseLabOpt + ' 量 ') : '较弱侧 USDT ';
-      lines.push('<span title="粗算，需结合多档 Box 拆分">' + needLbl + MM_BRAND_OUR + ' 累计建议 ≥ ' + formatDepthBandVal(need, useBaseOpt, numPrecHint) + '</span>');
-    }
+  sum.title = 'k = 深度目标% ÷ ±1% 较小侧占比；各档「k 建议」相同。固量列可拖动手柄等比缩放（左缩右放）。';
+
+  if (!snap || !(snap.bmid > 0) || !snap.b1) {
+    sum.innerHTML = '<span class="depth-opt-muted">刷新深度后显示 k 摘要</span>';
+  } else if (rMin == null || rMin <= 1e-6) {
+    sum.innerHTML = '<span>±1% 较小侧占比过低 · 目标 <b>' + goal + '%</b> · 请结合盘口手动调档</span>';
   } else {
-    lines.push('较小侧 <b>' + rMin.toFixed(1) + '%</b> · 目标 <b>' + goal + '%</b>');
-    if (goal > rMin + 0.05) {
-      lines.push('加厚：固量 <b title="k = 目标 ÷ 当前较小侧占比（±1%）；应用建议时变动单与固量同步">k≈' + k.toFixed(3) + '</b>');
-    } else if (goal + 0.05 < rMin) {
-      lines.push('缩量：固量 <b title="k = 目标 ÷ 当前较小侧占比（±1%）">k≈' + k.toFixed(3) + '</b>');
-    } else {
-      lines.push('接近目标，可微调。');
-    }
-    if (k != null && k > 20) {
-      lines.push('<span class="depth-opt-warn">单次 k&gt;20 风险高，建议分多轮调整并观察盘口。</span>');
-    }
-  }
-  sum.innerHTML = '<div class="depth-opt-summary-inner">' + lines.join(' ') + '</div>';
-
-  var boxes = D.boxes[curPid] || [];
-  if (!boxes.length) {
-    boxPanel.innerHTML = '';
-    applyBoxOptSelections(selSnap);
-    return;
-  }
-  if (k == null || !isFinite(k) || k <= 0) {
-    boxPanel.innerHTML = '<div class="box-depth-opt-inner depth-opt-muted">有 Box 但无法计算 k 时，请先刷新深度或降低目标。</div>';
-    applyBoxOptSelections(selSnap);
-    return;
+    var inner = '较小侧 <b>' + rMin.toFixed(1) + '%</b> · 目标 <b>' + goal + '%</b> · k≈<b>' + k.toFixed(3) + '</b>';
+    if (k > 20) inner += ' <span class="depth-opt-warn">（k&gt;20 建议分批）</span>';
+    sum.innerHTML = '<div class="depth-opt-summary-inner">' + inner + '</div>';
   }
 
-  var st = getItem(curPid);
-  var numPrec = st && st.number_precision != null ? st.number_precision : 8;
-  var item = st;
-  var ep = item ? getEpEntry(item.symbol_id) : null;
-  var benchMidStr = ep && item ? pickBenchMidStr(ep, item.benchmark_exchange) : '';
-  var ob = window._depthLastOurBids || [], oa = window._depthLastOurAsks || [];
-  var bb = window._depthLastBnBids || [], ba = window._depthLastBnAsks || [];
-
-  var tbl = '';
-  var hdTip = useBaseOpt
-    ? (MM_BRAND_OUR + '/币安：统计该层方向在绝对价区间内的 ' + baseLabOpt + ' 数量；若本侧为 0 且带 *，表示区间内买卖两侧合计（基准币）。'
-      + ' k = 「深度目标占比」÷ 当前 ±1% ' + MM_BRAND_OUR + '/币安较小侧占比；建议固量 ≈ 原固量×k，经 5/10 友好进位并按 number_precision 量化（k<1 时向下靠档，保证缩量可见）。'
-      + ' 应用选中/全部应用会同时写入 number_float 与 change_number_float（第 1、2 层除外，见下）。一单一档粗算约 400～850 笔。')
-    : (MM_BRAND_OUR + '/币安：默认统计该层方向在绝对价区间内的 USDT；若本侧为 0 且带 *，表示区间内买卖两侧合计。'
-      + ' k = 「深度目标占比」÷ 当前 ±1% ' + MM_BRAND_OUR + '/币安较小侧占比；建议固量 ≈ 原固量×k，经 5/10 友好进位并按 number_precision 量化（k<1 时向下靠档，保证缩量可见）。'
-      + ' 应用选中/全部应用会同时写入 number_float 与 change_number_float（第 1、2 层除外，见下）。一单一档粗算约 400～850 笔。');
-  tbl += '<div class="box-depth-opt-hd" title="'+escAttr(hdTip)+'">';
-  tbl += '📐 <b>固量优化</b> ';
-  tbl += '<span class="box-opt-kpill" role="button" tabindex="0" onclick="openBoxOptKHelp(event)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openBoxOptKHelp(event);}">k≈'+esc(k.toFixed(3))+'</span> ';
-  tbl += '<span class="box-opt-hd-ico" role="button" tabindex="0" onclick="openBoxOptKHelp(event)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openBoxOptKHelp(event);}" title="点击查看 k 的说明">ⓘ</span>';
-  tbl += '</div>';
-  tbl += '<div class="box-depth-opt-actions">';
-  tbl += '<button type="button" class="btn btn-primary" onclick="applyBoxOptSuggestions(\'selected\')">应用选中</button>';
-  tbl += '<button type="button" class="btn btn-ghost" onclick="applyBoxOptSuggestions(\'all\')">全部应用</button>';
-  tbl += '</div>';
-  tbl += '<p class="box-opt-nobatch-hint">第 <b>1</b>、<b>2</b> 层不参与批量更新，复选框已禁用，请通过 Box 表或编辑逐行手动改固量。<b>原因：</b>近盘两档一次性改动过大容易造成盘口空档。</p>';
-  tbl += '<table class="box-depth-opt-tbl"><thead><tr>';
-  tbl += '<th class="chk"><input type="checkbox" id="boxOptChkAll" title="全选" onchange="toggleBoxOptSelectAll(this.checked)"></th>';
-  var colBandTitle = useBaseOpt ? ('该侧在绝对价区间内的 ' + baseLabOpt + ' 数量') : '该侧在绝对价区间内的 USDT';
-  var sugColTitle = useBaseOpt ? '建议区间 + 理论档位数' : ('建议区间 + 理论档位数 + ' + MM_BRAND_OUR + ' 该侧委托量（币）');
-  tbl += '<th>层</th><th>向</th><th title="'+escAttr(colBandTitle)+'；* 见表头说明">'+esc(MM_BRAND_OUR)+' '+(useBaseOpt ? esc(baseLabOpt) : 'USDT')+'</th>';
-  tbl += '<th title="'+escAttr(colBandTitle)+'；* 见表头说明">币安 '+(useBaseOpt ? esc(baseLabOpt) : 'USDT')+'</th><th>固量</th><th title="'+escAttr(sugColTitle)+'">→ 建议</th>';
-  tbl += '</tr></thead><tbody>';
-  var pricePrecUi = clampNumberPrecision(item.price_precision);
-  sortBoxesForDisplay(boxes).forEach(function(box) {
-    var isSell = (box.direction == -1 || box.direction == '-1');
-    var dir = isSell ? '卖' : '买';
-    var dp = boxRowDepthPair(box, benchMidStr, ob, oa, bb, ba, useBaseOpt);
-    var ourDisp = formatBoxOptDepthCell(dp.ourU, dp.ourBandU, useBaseOpt, baseLabOpt, numPrec);
-    var bnDisp = formatBoxOptDepthCell(dp.bnU, dp.bnBandU, useBaseOpt, baseLabOpt, numPrec);
-    var nf = scaleQtyRangeStrFriendly(box.number_float, k, numPrec);
-    var nGrid = countPriceGridStepsForBox(box.price_float, pricePrecUi, benchMidStr);
-    var sugExtra = [];
-    if (nGrid != null) {
-      sugExtra.push('<span class="sug-meta-line" title="按 price 步长在绝对价区间内的理论价格档位数">'+nGrid+' 档价</span>');
-    }
-    if (!useBaseOpt && dp.ourQty != null && isFinite(dp.ourQty) && dp.ourQty > 1e-12) {
-      sugExtra.push('<span class="sug-meta-line" title="'+escAttr(MM_BRAND_OUR+' API：该侧在该绝对价区间内委托数量（币）合计')+'">量 '+esc(formatQtyAtPrecision(dp.ourQty, numPrec))+'</span>');
-    }
-    var sugBody = '<div class="sug-val">'+esc(nf || '—')+'</div>';
-    if (sugExtra.length) sugBody += '<div class="sug-extra">'+sugExtra.join(' · ')+'</div>';
-    var noBatch = boxDomIsProtectedBatch(box.dom);
-    tbl += '<tr data-box-id="' + escAttr(String(box.box_id)) + '" class="' + (noBatch ? 'box-opt-row-nobatch' : '') + '">';
-    tbl += '<td class="chk"><input type="checkbox" class="box-opt-chk"' + (noBatch ? ' disabled title="第 1、2 层仅能手改，禁止批量应用（防盘口空档）"' : '') + '></td>';
-    tbl += '<td' + (noBatch ? ' title="本层禁止批量应用，请手动改"' : '') + '>' + esc(String(box.dom)) + '</td><td>' + dir + '</td>';
-    tbl += '<td class="mono" title="'+escAttr(ourDisp.title)+'">' + esc(ourDisp.s) + '</td>';
-    tbl += '<td class="mono" title="'+escAttr(bnDisp.title)+'">' + esc(bnDisp.s) + '</td>';
-    tbl += '<td class="mono">' + esc(String(box.number_float || '—')) + '</td>';
-    tbl += '<td class="mono sug" data-sug-nf="'+escAttr(nf || '')+'">'+sugBody+'</td>';
-    tbl += '</tr>';
-  });
-  tbl += '</tbody></table>';
-  boxPanel.innerHTML = tbl;
-  applyBoxOptSelections(selSnap);
-}
-
-function toggleBoxOptSelectAll(checked) {
-  document.querySelectorAll('#boxDepthOptPanel .box-opt-chk').forEach(function(c) {
-    if (c.disabled) return;
-    c.checked = !!checked;
-  });
-}
-
-async function applyBoxOptSuggestions(mode) {
-  var panel = document.getElementById('boxDepthOptPanel');
-  if (!panel) return;
-  var rows = panel.querySelectorAll('tbody tr[data-box-id]');
-  var jobs = [];
-  rows.forEach(function(tr) {
-    var id = tr.getAttribute('data-box-id');
-    var cb = tr.querySelector('.box-opt-chk');
-    if (cb && cb.disabled) return;
-    if (mode === 'selected' && (!cb || !cb.checked)) return;
-    var cell = tr.querySelector('[data-sug-nf]');
-    var sug = cell ? String(cell.getAttribute('data-sug-nf') || '').trim() : '';
-    if (!sug || sug === '—') return;
-    jobs.push({ box_id: id, number_float: sug, change_number_float: sug });
-  });
-  if (!jobs.length) {
-    toast('没有可更新的行（请先勾选或确认已有建议值）');
-    return;
-  }
-  var ok = 0;
-  for (var i = 0; i < jobs.length; i++) {
-    var j = jobs[i];
-    var fd = new FormData();
-    fd.append('action', 'update_box_row');
-    fd.append('box_id', j.box_id);
-    fd.append('fields', JSON.stringify({ number_float: j.number_float, change_number_float: j.change_number_float }));
-    try {
-      var r = await fetch(getEffectiveMmApi(), { method: 'POST', body: fd }).then(function(res) { return res.json(); });
-      if (r.ok) ok++;
-      else throw new Error(r.error || 'fail');
-    } catch (e) {
-      toast('❌ Box #' + j.box_id + ' ' + (e.message || e));
-      loadData();
+  document.querySelectorAll('#detail .box-k-sug').forEach(function(el) {
+    if (!snap || !(snap.bmid > 0) || k == null || !isFinite(k) || k <= 0) {
+      el.textContent = '—';
+      el.title = '刷新深度并设置深度目标后显示';
       return;
     }
-  }
-  toast('✅ 已更新 ' + ok + ' 条 Box 固量/变动量');
-  loadData();
+    el.textContent = 'k≈' + k.toFixed(3);
+    el.title = 'k = 深度目标(' + goal + '%) ÷ 较小侧占比(' + (rMin != null ? rMin.toFixed(1) : '—') + '%)；各档相同。点击再读说明。';
+  });
 }
 
 async function refreshDepthNow() {
@@ -3011,33 +2962,6 @@ function toast(msg) {
   var h = document.getElementById('strategyFormHint');
   if (h) h.textContent = MM_TEXT.strategyFormHint;
 })();
-function openBoxOptKHelp(ev) {
-  if (ev) {
-    ev.preventDefault();
-    ev.stopPropagation();
-  }
-  var pop = document.getElementById('boxOptKPopover');
-  var body = document.getElementById('boxOptKPopoverBody');
-  if (!pop || !body) {
-    toast('k = 深度目标占比 ÷ 当前 ±1% 较小侧 ' + MM_BRAND_OUR + '/币安占比；建议固量 ≈ 原固量×k。点应用写入 number_float 与 change_number_float。');
-    return;
-  }
-  var pill = document.querySelector('#boxDepthOptPanel .box-opt-kpill');
-  var ktxt = pill ? pill.textContent.replace(/\s+/g, '') : 'k';
-  body.innerHTML = '<p><strong>' + esc(ktxt) + '</strong> 怎么算：用详情里「深度目标」的百分比，除以当前 '+esc(MM_BRAND_OUR)+' 相对 Binance 在 <strong>±1% 价格带</strong> 内的<strong>较小侧占比</strong>。</p>' +
-    '<p><strong>用来做什么：</strong>把每层 Box 的 <code>number_float</code>（固量区间）整体乘以这个 k，再经 5/10 友好进位和数量精度，就是表格「→ 建议」列。<strong>k &gt; 1</strong> 一般表示要加厚深度，<strong>k &lt; 1</strong> 表示可缩量；缩量时进位<strong>向下靠档</strong>，避免四舍五入把小幅缩小「弹回」成原区间。</p>' +
-    '<p><strong>落库：</strong>点「应用选中」或「全部应用」会同时更新 <code>number_float</code> 与 <code>change_number_float</code>。</p>';
-  pop.classList.add('open');
-  pop.setAttribute('aria-hidden', 'false');
-}
-
-function closeBoxOptKPopover() {
-  var pop = document.getElementById('boxOptKPopover');
-  if (pop) {
-    pop.classList.remove('open');
-    pop.setAttribute('aria-hidden', 'true');
-  }
-}
 
 function initMmUiVersion() {
   var v = window.MM_CONFIG && window.MM_CONFIG.uiVersion;

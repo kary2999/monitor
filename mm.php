@@ -144,11 +144,6 @@ html,body{
 .box-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 10px 5px;border-bottom:1px solid var(--border2);background:var(--bg2)}
 .box-toolbar-compact .box-toolbar-hint{margin-left:0}
 .box-toolbar-hint{font-size:9px;color:var(--text3);margin-left:auto;line-height:1.2}
-.box-depth-fold{margin:0 10px 8px;border:1px solid var(--border2);border-radius:10px;background:var(--bg2);overflow:hidden}
-.box-depth-sum{padding:8px 12px;cursor:pointer;font-size:11px;font-weight:600;color:var(--text2);background:var(--bg3);list-style:none}
-.box-depth-sum::-webkit-details-marker{display:none}
-.box-depth-fold[open] .box-depth-sum{border-bottom:1px solid var(--border2)}
-.box-depth-fold .box-depth-opt{padding:0;border:none}
 .pid-depth-bad{background:rgba(239,68,68,.09)!important;border-left:3px solid var(--red)!important}
 .pid-depth-ok{background:rgba(34,197,94,.07)!important;border-left:3px solid var(--green)!important}
 .pid-depth-warn{background:rgba(180,83,9,.06)!important;border-left:3px solid var(--yellow)!important}
@@ -187,6 +182,17 @@ html,body{
 .dir-sell{color:var(--red);font-weight:700;font-size:10px}
 .editable{cursor:pointer;border-bottom:1px dashed var(--border);padding-bottom:0;display:inline;font-size:10px}
 .editable:hover{color:var(--blue);border-color:var(--blue)}
+.box-nf-cell{vertical-align:middle;padding:2px 4px!important}
+.box-nf-row{display:flex;align-items:center;gap:5px;min-width:0;max-width:220px}
+.box-nf-drag{flex-shrink:0;width:24px;height:24px;padding:0;border:1px dashed var(--border);border-radius:8px;background:var(--bg3);cursor:ew-resize;color:var(--text3);font-size:11px;line-height:1;touch-action:none;-webkit-user-select:none;user-select:none}
+.box-nf-drag:hover,.box-nf-drag:focus{background:var(--blue-bg);border-color:var(--blue);color:var(--blue);outline:none}
+.box-nf-val{flex:1;min-width:0;word-break:break-all}
+.mm-nf-dragging{cursor:ew-resize!important}
+tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
+.box-k-sug-cell{font-size:9px;white-space:nowrap;padding:3px 4px!important}
+.box-k-sug{font-weight:800;color:var(--blue);cursor:pointer;border-bottom:1px dotted var(--blue)}
+.box-k-sug:hover{color:var(--text)}
+.box-nf-drag-ico{opacity:.65;font-size:10px}
 .box-tbl .btn-icon{padding:2px 5px;font-size:9px;border-radius:4px}
 
 /* 开关 */
@@ -298,15 +304,6 @@ html,body{
 .depth-our-foot .dof-pvuv{color:var(--text2);font-weight:600}
 .depth-bn-foot{padding:6px 10px 8px;font-size:10px;border-top:1px solid var(--border2);background:var(--bg3);color:var(--text2)}
 .depth-bn-foot .dof-bn-tag{font-weight:800;color:var(--yellow);margin-right:6px}
-.box-k-popover{display:none;position:fixed;inset:0;z-index:900;background:rgba(15,23,42,.45);align-items:center;justify-content:center;padding:16px}
-.box-k-popover.open{display:flex}
-.box-k-popover-inner{position:relative;max-width:420px;width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:16px 18px;box-shadow:0 20px 50px rgba(0,0,0,.2)}
-.box-k-popover-close{position:absolute;top:10px;right:12px;border:none;background:transparent;font-size:22px;line-height:1;cursor:pointer;color:var(--text3)}
-.box-k-popover-title{margin:0 0 10px;font-size:15px;color:var(--text)}
-.box-k-popover-body{font-size:12px;line-height:1.6;color:var(--text2)}
-.box-k-popover-body p{margin:0 0 10px}
-.box-k-popover-body code{font-size:11px;background:var(--bg4);padding:1px 5px;border-radius:4px}
-.box-opt-kpill,.box-opt-hd-ico{cursor:pointer}
 .depth-our-foot .dof-ap{color:var(--red);font-weight:700}
 .depth-our-foot .dof-bp{color:var(--green);font-weight:700}
 .depth-our-foot .dof-mp{color:var(--blue);font-weight:700}
@@ -320,25 +317,6 @@ html,body{
 .depth-opt-summary-inner b{color:var(--text);font-weight:800}
 .depth-opt-muted{color:var(--text3)}
 .depth-opt-warn{color:var(--red);font-weight:700}
-.box-depth-opt{padding:8px 10px 10px;border-top:1px solid var(--border2);background:linear-gradient(180deg,#fffbeb,#fff7ed);font-size:10px}
-.box-depth-opt-hd{font-weight:600;margin-bottom:6px;color:var(--text);font-size:11px;line-height:1.4;display:flex;align-items:center;flex-wrap:wrap;gap:6px;cursor:help}
-.box-opt-kpill{font-weight:800;color:var(--blue);cursor:help;border-bottom:1px dotted var(--blue)}
-.box-opt-hd-ico{color:var(--blue);cursor:help;font-size:12px;font-weight:800}
-.box-depth-opt .sug-val{font-variant-numeric:tabular-nums}
-.box-depth-opt .sug-extra{font-size:8px;color:var(--text3);line-height:1.35;margin-top:3px;font-weight:500}
-.box-depth-opt .sug-meta-line{white-space:nowrap}
-.box-depth-opt-tbl{width:100%;border-collapse:collapse;font-size:9px}
-.box-depth-opt-tbl th,.box-depth-opt-tbl td{padding:4px 5px;border-bottom:1px solid var(--border2);text-align:left;vertical-align:top}
-.box-depth-opt-tbl th{color:var(--text3);font-weight:800;font-size:8px;text-transform:uppercase}
-.box-depth-opt-tbl .mono{font-variant-numeric:tabular-nums;font-family:ui-monospace,monospace}
-.box-depth-opt-tbl .sug{color:var(--blue);font-weight:700}
-.box-depth-opt-tbl .chk{width:14px;text-align:center}
-.box-depth-opt-tbl thead .chk input{vertical-align:middle}
-.box-depth-opt-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px;align-items:center}
-.box-depth-opt-actions .btn{font-size:10px;padding:4px 10px}
-.box-opt-nobatch-hint{font-size:9px;color:var(--text3);margin:0 0 8px;line-height:1.45;max-width:720px}
-.box-depth-opt-tbl tr.box-opt-row-nobatch{background:rgba(148,163,184,.08)}
-.box-depth-opt-tbl tr.box-opt-row-nobatch td.chk input:disabled{opacity:.5;cursor:not-allowed}
 .btn-icon-only{min-width:32px;padding:4px 8px;font-size:14px;line-height:1}
 .box-tbl .ticks-inline{font-size:9px;color:var(--purple);font-weight:700;margin-left:4px;font-variant-numeric:tabular-nums}
 .box-tbl .box-depth-hit{display:inline-block;margin-left:6px;margin-top:2px;padding:1px 5px;border-radius:4px;font-size:8px;font-weight:800;color:var(--text2);background:var(--bg3);border:1px solid var(--border2);vertical-align:middle;white-space:nowrap}
@@ -457,14 +435,6 @@ html,body{
       <button type="button" class="btn btn-ghost" onclick="closeBoxForm()">取消</button>
       <button type="button" class="btn btn-primary" id="boxFormSave" onclick="saveBoxForm()">💾 保存</button>
     </div>
-  </div>
-</div>
-
-<div id="boxOptKPopover" class="box-k-popover" aria-hidden="true" onclick="if(event.target===this)closeBoxOptKPopover()">
-  <div class="box-k-popover-inner" onclick="event.stopPropagation()">
-    <button type="button" class="box-k-popover-close" onclick="closeBoxOptKPopover()" aria-label="关闭">×</button>
-    <h4 class="box-k-popover-title">固量优化里的 k 是什么？</h4>
-    <div class="box-k-popover-body" id="boxOptKPopoverBody"></div>
   </div>
 </div>
 
