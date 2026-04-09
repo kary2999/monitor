@@ -1,7 +1,8 @@
 <?php
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
-// 界面版本号：每次发布/合并前须递增。可手工改 x.y.z，或运行 php tools/bump_mm_version.php；若启用 .githooks/pre-commit 则每次 git commit 自动升修订号。
-define('MM_UI_VERSION', '1.5.1');
+// 界面版本号：启用 git 钩子后每次 commit 自动 +1：执行 ./install-hooks.sh 或 git config core.hooksPath .githooks && chmod +x .githooks/pre-commit
+// 亦可手工改 x.y.z 或运行 php tools/bump_mm_version.php
+define('MM_UI_VERSION', '1.5.2');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
@@ -189,9 +190,15 @@ html,body{
 .box-nf-val{flex:1;min-width:0;word-break:break-all}
 .mm-nf-dragging{cursor:ew-resize!important}
 tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
-.box-k-sug-cell{font-size:9px;white-space:nowrap;padding:3px 4px!important}
-.box-k-sug{font-weight:800;color:var(--blue);cursor:pointer;border-bottom:1px dotted var(--blue)}
-.box-k-sug:hover{color:var(--text)}
+.box-k-cell{vertical-align:top;padding:4px 5px!important;min-width:132px}
+.box-k-wrap{display:flex;flex-direction:column;gap:4px}
+.box-k-rec{font-size:9px;font-weight:700;color:var(--text2);line-height:1.25;cursor:help}
+.box-k-row2{display:flex;align-items:center;flex-wrap:wrap;gap:3px}
+.box-k-input{width:64px;padding:3px 5px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);font-size:10px;font-variant-numeric:tabular-nums}
+.btn-k-step{flex-shrink:0;min-width:22px;height:22px;padding:0 4px;border:1px solid var(--border);border-radius:6px;background:var(--bg3);font-size:12px;line-height:1;cursor:pointer;color:var(--text2)}
+.btn-k-step:hover{background:var(--blue-bg);border-color:var(--blue);color:var(--blue)}
+.btn-k-apply{font-size:9px;padding:3px 7px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);cursor:pointer;color:var(--text2);font-weight:600}
+.btn-k-apply:hover{background:var(--green-bg);border-color:var(--green);color:var(--green)}
 .box-nf-drag-ico{opacity:.65;font-size:10px}
 .box-tbl .btn-icon{padding:2px 5px;font-size:9px;border-radius:4px}
 
