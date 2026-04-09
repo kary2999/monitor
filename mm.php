@@ -449,6 +449,11 @@ window.MM_CONFIG = {
   uiVersion: <?php echo json_encode(MM_UI_VERSION, JSON_UNESCAPED_UNICODE); ?>
 };
 </script>
-<script src="mm_app.js" defer></script>
+<?php
+// 避免浏览器长期缓存旧 mm_app.js（无参数时更新界面不生效）
+$_mmAppMtime = @filemtime(__DIR__ . '/mm_app.js');
+$_mmAppQ = ($_mmAppMtime !== false) ? '?v=' . (string)(int)$_mmAppMtime : '?v=' . rawurlencode(MM_UI_VERSION);
+?>
+<script src="mm_app.js<?php echo $_mmAppQ; ?>" defer></script>
 </body>
 </html>
