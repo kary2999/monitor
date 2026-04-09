@@ -1876,7 +1876,7 @@ function renderDetail() {
   html += '<label title="仅作用于「API/Binance 覆盖」选项卡内条形图上的竖线刻度，与下方深度目标占比无关。">目标线 <input type="range" id="depthTargetPct" min="10" max="100" value="30" oninput="document.getElementById(\'depthTargetLbl\').textContent=this.value+\'%\';refreshDepthCoverageFromUI()"> <span id="depthTargetLbl">30%</span></label>';
   html += '</div>';
   html += '<div class="ratio-row depth-goal-row">';
-  html += '<label title="'+escAttr(MM_BRAND_OUR+' 相对币安在 ±1% 带宽内累计 USDT 深度，买卖取较小值，与下方优化文案共用此目标（0–100%）。')+'">深度目标 <input type="number" id="depthTargetGoalPct" min="0" max="100" step="1" value="30" style="width:56px;margin-left:6px" oninput="onDepthGoalPctInput()"> %</label>';
+  html += '<label title="'+escAttr(MM_BRAND_OUR+' 相对币安在 ±1% 带宽内累计 USDT 深度，买卖取较小值；与 Box 表各档「推 k」共用（0–100%）。')+'">深度目标 <input type="number" id="depthTargetGoalPct" min="0" max="100" step="1" value="30" style="width:56px;margin-left:6px" oninput="onDepthGoalPctInput()"> %</label>';
   html += '<span id="depthRatioBreakdown" class="depth-ratio-brk" title="买/卖单侧占比及币安 ±1% 带宽内 USDT 规模"></span>';
   html += '</div>';
   html += '</div>';
@@ -1931,7 +1931,7 @@ function renderDetail() {
   html += '<button type="button" class="btn-box-icon-refresh" onclick="loadData()" title="刷新数据">🔄</button>';
   html += '</div>';
   html += '<div class="box-toolbar box-toolbar-compact">';
-  html += '<span class="box-toolbar-hint">固量：点击编辑，或拖左侧手柄 <span class="box-nf-drag-ico">⠿</span> 等比例缩放（左缩右放）</span>';
+  html += '<span class="box-toolbar-hint">固量：点击编辑或拖手柄缩放；k 列按深度目标%与币安对标算「推 k」，可调后点「应用」缩放本行固量。</span>';
   html += '</div>';
 
   var pricePrecUi = clampNumberPrecision(item.price_precision);
@@ -2301,7 +2301,7 @@ function onBoxKControlsClick(ev) {
     ev.preventDefault();
     var bid = step.getAttribute('data-box-id');
     var wrap = step.closest('.box-k-wrap');
-    var inp = wrap ? wrap.querySelector('.box-k-input[data-box-id="' + bid.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"]') : null;
+    var inp = wrap ? wrap.querySelector('.box-k-input') : null;
     if (!inp) return;
     var dir = step.getAttribute('data-dir');
     var v = parseFloat(inp.value);
@@ -2373,9 +2373,6 @@ function applyBoxKScaleToNumberFloat(boxIdStr) {
   saveBoxNumberFloatRange(String(boxId), merged, backupRaw, backupText, span);
 }
 
-/**
- * 深度区「±1% 明细」+ Box 各档独立 k（本层价带内 我方/币安 → 占比 ×100%，k = 深度目标% ÷ 占比）
- */
 function updateBoxTierKColumns() {
   var goalEl = document.getElementById('depthTargetGoalPct');
   var goal = goalEl ? parseFloat(goalEl.value) : 30;

@@ -2,7 +2,7 @@
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
 // 界面版本号：启用 git 钩子后每次 commit 自动 +1：执行 ./install-hooks.sh 或 git config core.hooksPath .githooks && chmod +x .githooks/pre-commit
 // 亦可手工改 x.y.z 或运行 php tools/bump_mm_version.php
-define('MM_UI_VERSION', '1.5.2');
+define('MM_UI_VERSION', '1.5.3');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
@@ -320,9 +320,6 @@ tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
 .ratio-row input[type=range]{width:160px;accent-color:var(--blue)}
 .ratio-val{font-weight:800;font-variant-numeric:tabular-nums;color:var(--yellow)}
 .depth-goal-row{align-items:center}
-.depth-opt-summary{padding:6px 10px 8px;border-top:1px solid var(--border2);background:#f8fafc;font-size:10px;line-height:1.55;color:var(--text2)}
-.depth-opt-summary-inner b{color:var(--text);font-weight:800}
-.depth-opt-muted{color:var(--text3)}
 .depth-opt-warn{color:var(--red);font-weight:700}
 .btn-icon-only{min-width:32px;padding:4px 8px;font-size:14px;line-height:1}
 .box-tbl .ticks-inline{font-size:9px;color:var(--purple);font-weight:700;margin-left:4px;font-variant-numeric:tabular-nums}
