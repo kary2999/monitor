@@ -2,7 +2,7 @@
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
 // 界面版本号：执行 ./install-hooks.sh（会 git config --local core.hooksPath .githooks）后，每次 commit 自动 +1；勿仅用全局 ~/.git-hooks，否则本仓库 pre-commit 不跑、版本不变。
 // 亦可手工改 x.y.z 或运行 php tools/bump_mm_version.php
-define('MM_UI_VERSION', '1.5.9');
+define('MM_UI_VERSION', '1.5.10');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
@@ -140,8 +140,6 @@ html,body{
 .box-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:6px 10px 5px;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,#f8fafc,var(--bg2))}
 .box-title-main{flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .box-title-label{font-size:10px;font-weight:800;color:var(--text);letter-spacing:.03em;text-transform:uppercase}
-.depth-poll-ctl{display:flex;align-items:center;gap:6px;margin-left:auto;flex-shrink:0}
-.depth-poll-status{font-size:10px;font-weight:700;min-width:56px}
 .sw-sm{width:30px;height:17px}
 .sw-sm .sl:before{width:13px;height:13px}
 .sw-sm input:checked+.sl:before{transform:translateX(13px)}
@@ -406,9 +404,7 @@ tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
         <input type="text" id="cfgDepthUpstream" class="sac-inp" placeholder="https://…/spot/read/debug/depth" autocomplete="off">
         <label class="sac-lbl">exchangePriceList（完整 URL，经 mm_api 中转）</label>
         <input type="text" id="cfgExchangePriceList" class="sac-inp" placeholder="https://…/spot/read/debug/exchangePriceList" autocomplete="off">
-        <label class="sac-lbl">Binance depth 代理前缀</label>
-        <input type="text" id="cfgBnProxy" class="sac-inp" placeholder="index.php?proxy=bn_depth&symbol=" autocomplete="off">
-        <p class="sac-hint"><strong>说明：</strong><code>mm_api.php</code> 负责本页 POST、<strong>Axon depth</strong>（<code>?proxy=depth&amp;symbol_id=</code>）与 <strong>exchangePriceList</strong>（每次刷新对标由服务端按输入框 URL 中转拉取）。<strong>Axon depth 上游</strong>须点「保存并应用」写入服务端（默认 <code>data/mm_endpoints.json</code>，无写权限时设环境变量 <code>MM_ENDPOINTS_FILE</code>）后 depth 代理才生效（<code>MM_DEPTH_UPSTREAM</code> 环境变量仍优先）。exchange 优先级：<code>MM_EXCHANGE_PRICE_LIST</code> &gt; <code>mm_endpoints.json</code> &gt; <code>acl.json</code> &gt; 默认。Binance 走本页第三项相对路径代理。</p>
+        <p class="sac-hint"><strong>说明：</strong><code>mm_api.php</code> 负责本页 POST、<strong>Axon depth</strong>（<code>?proxy=depth&amp;symbol_id=</code>）与 <strong>exchangePriceList</strong>（每次刷新对标由服务端按输入框 URL 中转拉取）。<strong>Axon depth 上游</strong>须点「保存并应用」写入服务端（默认 <code>data/mm_endpoints.json</code>，无写权限时设环境变量 <code>MM_ENDPOINTS_FILE</code>）后 depth 代理才生效（<code>MM_DEPTH_UPSTREAM</code> 环境变量仍优先）。Binance 深度由浏览器直连 <code>api.binance.com</code>。</p>
         <button type="button" class="btn btn-ghost sac-btn" onclick="saveMmEndpointConfig()">保存并应用</button>
       </div>
       <div class="sidebar-list" id="sidebarList">

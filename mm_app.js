@@ -7,7 +7,7 @@ var MM_API = MM_CFG.apiUrl || 'mm_api.php';
 var EXCHANGE_PRICE_LIST = MM_CFG.exchangePriceList || 'https://app.nn88zl.com/spot/read/debug/exchangePriceList';
 var DEPTH_OUR = MM_CFG.depthOurPrefix || (MM_API + '?proxy=depth&symbol_id=');
 var BN_PROXY = MM_CFG.bnProxy || 'index.php?proxy=bn_depth&symbol=';
-/** 与 index.php?proxy=bn_depth 请求的 limit 一致（币安 REST 快照单次最大 5000；之后靠 WS 增量维护） */
+var BN_DIRECT_URL = 'https://api.binance.com/api/v3/depth';
 var BN_DEPTH_REST_LIMIT = 5000;
 /** WS 增量推盘后防抖刷新 UI（避免每帧拉铺单 depth） */
 var BN_WS_UI_DEBOUNCE_MS = 500;
@@ -35,9 +35,6 @@ function loadMmEndpointOverridesFromStorage() {
     var e = localStorage.getItem('mm_cfg_exchange_price_list');
     if (e && String(e).trim()) EXCHANGE_PRICE_LIST = String(e).trim();
     else EXCHANGE_PRICE_LIST = def.exchangePriceList || EXCHANGE_PRICE_LIST;
-    var b = localStorage.getItem('mm_cfg_bn_proxy');
-    if (b && String(b).trim()) BN_PROXY = String(b).trim();
-    else BN_PROXY = def.bnProxy || BN_PROXY;
   } catch (err) { void err; }
 }
 
@@ -66,13 +63,9 @@ function getEffectiveDepthOur() {
   return depthOurUrlFromApiBase(getEffectiveMmApi());
 }
 
-/** 币安 REST 快照代理前缀 */
-function getEffectiveBnProxy() {
-  try {
-    var el = document.getElementById('cfgBnProxy');
-    if (el && String(el.value).trim()) return String(el.value).trim();
-  } catch (e) { void e; }
-  return BN_PROXY;
+/** 币安深度 URL：浏览器直连 api.binance.com */
+function buildBnDepthUrl(symbol) {
+  return BN_DIRECT_URL + '?symbol=' + encodeURIComponent(symbol) + '&limit=' + BN_DEPTH_REST_LIMIT;
 }
 
 /** POST 到 mm_api 时用，去掉已有 query */
@@ -100,7 +93,6 @@ function mergeMmEndpointsFromServer() {
 function initMmEndpointSidebarForm() {
   var i1 = document.getElementById('cfgMmApi');
   var i2 = document.getElementById('cfgExchangePriceList');
-  var i3 = document.getElementById('cfgBnProxy');
   var i4 = document.getElementById('cfgDepthUpstream');
   if (i1) i1.value = MM_API;
   if (i2) {
@@ -110,7 +102,6 @@ function initMmEndpointSidebarForm() {
       i2.value = epSaved && String(epSaved).trim() ? String(epSaved).trim() : String(defEp || '').trim();
     } catch (e2) { i2.value = ''; }
   }
-  if (i3) i3.value = BN_PROXY;
   if (i4) {
     try {
       var ds = localStorage.getItem('mm_cfg_depth_upstream');
@@ -124,14 +115,11 @@ function initMmEndpointSidebarForm() {
 async function saveMmEndpointConfig() {
   var i1 = document.getElementById('cfgMmApi');
   var i2 = document.getElementById('cfgExchangePriceList');
-  var i3 = document.getElementById('cfgBnProxy');
   var i4 = document.getElementById('cfgDepthUpstream');
   if (i1 && String(i1.value).trim()) localStorage.setItem('mm_cfg_mm_api', String(i1.value).trim());
   else localStorage.removeItem('mm_cfg_mm_api');
   if (i2 && String(i2.value).trim()) localStorage.setItem('mm_cfg_exchange_price_list', String(i2.value).trim());
   else localStorage.removeItem('mm_cfg_exchange_price_list');
-  if (i3 && String(i3.value).trim()) localStorage.setItem('mm_cfg_bn_proxy', String(i3.value).trim());
-  else localStorage.removeItem('mm_cfg_bn_proxy');
   if (i4 && String(i4.value).trim()) localStorage.setItem('mm_cfg_depth_upstream', String(i4.value).trim());
   else localStorage.removeItem('mm_cfg_depth_upstream');
   loadMmEndpointOverridesFromStorage();
@@ -1118,7 +1106,7 @@ function updateDepthBookMetaBar(ourBids, ourAsks, bnBids, bnAsks, bmid) {
   h += '<span class="depth-meta-sep" title="'+escAttr(tipFar)+'">币安 <b>'+eb.nb+'</b>买/<b>'+eb.na+'</b>卖';
   if (eb.maxSpanPct != null && isFinite(eb.maxSpanPct)) h += ' · 最远<b>'+eb.maxSpanPct.toFixed(2)+'%</b>';
   h += '</span>';
-  h += '<span class="depth-meta-seg depth-meta-dim">币安 REST 全量快照</span>';
+  h += '<span class="depth-meta-seg depth-meta-dim">币安 REST 全量 · 手动刷新</span>';
   el.innerHTML = h;
 }
 
@@ -1950,7 +1938,7 @@ function renderDetail() {
   // 深度对比（选项卡：柱状 / 多档覆盖 / 自主深度曲线）
   html += '<div class="market-card">';
   html += '<div class="market-head"><h4 title="配置预估、自主实际深度与币安深度的对比概览">📊 深度对比 · '+esc(MM_BRAND_OUR)+' vs Binance</h4>';
-  html += '<span class="ws-dot on" title="币安深度：REST 全量快照轮询"></span>';
+  html += '<span class="ws-dot on" title="币安深度：浏览器直连 api.binance.com REST 全量快照"></span>';
   html += '<button class="btn btn-ghost" style="font-size:11px;padding:4px 10px;margin-left:auto" onclick="refreshDepthNow()">🔄 刷新深度</button></div>';
   // 深度概览面板（目标 vs Axon 实际 vs 币安）
   html += '<div id="depthOverviewPanel" class="depth-overview">';
@@ -2022,13 +2010,6 @@ function renderDetail() {
   html += '<span class="box-title-label">📦 Box 配置层</span>';
   html += '<span class="box-count box-count-sell">Sell '+sellBoxes.length+'</span>';
   html += '<span class="box-count box-count-buy">Buy '+buyBoxes.length+'</span>';
-  html += '</div>';
-  html += '<div class="depth-poll-ctl">';
-  html += '<label class="sw sw-sm" title="深度轮询开关"><input type="checkbox" id="depthPollToggle" checked onchange="toggleDepthPoll(this.checked)"><span class="sl"></span></label>';
-  html += '<select id="depthPollInterval" class="k-step-select" onchange="onDepthPollIntervalChange()" title="轮询间隔">';
-  html += '<option value="10000" selected>10s</option><option value="30000">30s</option><option value="60000">60s</option>';
-  html += '</select>';
-  html += '<span class="depth-poll-status" id="depthPollStatus">轮询中</span>';
   html += '</div>';
   html += '<button type="button" class="btn-box-icon-refresh" onclick="loadData()" title="刷新数据">🔄</button>';
   html += '</div>';
@@ -2201,7 +2182,7 @@ async function tryBootstrapBnBook(bnSym) {
   bnBookState.bootstrapping = true;
   try {
     bnBookState.sym = bnSym;
-    var r = await fetch(getEffectiveBnProxy() + encodeURIComponent(bnSym));
+    var r = await fetch(buildBnDepthUrl(bnSym));
     var bnJ = await r.json();
     if (!bnJ || !bnJ.bids || !bnJ.asks || bnJ.lastUpdateId == null) {
       bnBookState.ready = false;
@@ -2751,7 +2732,7 @@ async function refreshDepthNow() {
     _lastOurDepthStats = our.stats || {};
     var mid = our.mid || 0;
 
-    var bnJ = await fetch(getEffectiveBnProxy() + encodeURIComponent(bnSym)).then(function(r){return r.json();});
+    var bnJ = await fetch(buildBnDepthUrl(bnSym)).then(function(r){return r.json();});
     if (bnJ && bnJ.bids && bnJ.bids.length) bnBids = bnJ.bids;
     if (bnJ && bnJ.asks && bnJ.asks.length) bnAsks = bnJ.asks;
     _lastBnDepth = { bids: bnBids, asks: bnAsks };
@@ -2853,75 +2834,6 @@ function initBinanceWs(symLower, bnSymUpper) {
   }
 }
 
-var DEPTH_POLL_INTERVAL_KEY = 'mmDepthPollInterval';
-var DEPTH_POLL_PAUSED_KEY = 'mmDepthPollPaused';
-var _depthPollMs = 10000;
-var _depthPollPaused = false;
-
-function getDepthPollMs() {
-  try {
-    var v = sessionStorage.getItem(DEPTH_POLL_INTERVAL_KEY);
-    if (v) { var n = parseInt(v, 10); if (n >= 5000) return n; }
-  } catch (e) {}
-  return 10000;
-}
-
-function isDepthPollPaused() {
-  try { return sessionStorage.getItem(DEPTH_POLL_PAUSED_KEY) === '1'; } catch (e) { return false; }
-}
-
-function restoreDepthPollControls() {
-  _depthPollMs = getDepthPollMs();
-  _depthPollPaused = isDepthPollPaused();
-  var selEl = document.getElementById('depthPollInterval');
-  if (selEl) {
-    for (var i = 0; i < selEl.options.length; i++) {
-      if (selEl.options[i].value === String(_depthPollMs)) { selEl.selectedIndex = i; break; }
-    }
-  }
-  var togEl = document.getElementById('depthPollToggle');
-  if (togEl) togEl.checked = !_depthPollPaused;
-  updateDepthPollStatusLabel();
-}
-
-function updateDepthPollStatusLabel() {
-  var el = document.getElementById('depthPollStatus');
-  if (!el) return;
-  if (_depthPollPaused) {
-    el.textContent = '已暂停';
-    el.style.color = 'var(--red)';
-  } else {
-    el.textContent = '轮询中 ' + (_depthPollMs / 1000) + 's';
-    el.style.color = 'var(--green)';
-  }
-}
-
-function toggleDepthPoll(on) {
-  _depthPollPaused = !on;
-  try { sessionStorage.setItem(DEPTH_POLL_PAUSED_KEY, _depthPollPaused ? '1' : '0'); } catch (e) {}
-  if (_depthPollPaused) {
-    if (depthPollTimer) { clearInterval(depthPollTimer); depthPollTimer = null; }
-  } else {
-    if (!depthPollTimer) depthPollTimer = setInterval(refreshDepthNow, _depthPollMs);
-    refreshDepthNow();
-  }
-  updateDepthPollStatusLabel();
-}
-window.toggleDepthPoll = toggleDepthPoll;
-
-function onDepthPollIntervalChange() {
-  var el = document.getElementById('depthPollInterval');
-  if (!el) return;
-  _depthPollMs = parseInt(el.value, 10) || 10000;
-  try { sessionStorage.setItem(DEPTH_POLL_INTERVAL_KEY, String(_depthPollMs)); } catch (e) {}
-  if (!_depthPollPaused && depthPollTimer) {
-    clearInterval(depthPollTimer);
-    depthPollTimer = setInterval(refreshDepthNow, _depthPollMs);
-  }
-  updateDepthPollStatusLabel();
-}
-window.onDepthPollIntervalChange = onDepthPollIntervalChange;
-
 function initDepthPanel(item, benchMid) {
   var pid = item.pid;
   var symKey = String(item.symbol || '').replace(/_/g, '').toUpperCase();
@@ -2931,11 +2843,7 @@ function initDepthPanel(item, benchMid) {
     _depthPanelCtx.pid = pid;
     _depthPanelCtx.symbolKey = symKey;
   }
-  _depthPollMs = getDepthPollMs();
-  _depthPollPaused = isDepthPollPaused();
-  restoreDepthPollControls();
   refreshDepthNow();
-  if (!_depthPollPaused && !depthPollTimer) depthPollTimer = setInterval(refreshDepthNow, _depthPollMs);
 }
 
 /**
@@ -2974,7 +2882,7 @@ async function runManualDepthDeviationScan() {
         mid = (parseFloat(our.bids[0][0]) + parseFloat(our.asks[0][0])) / 2;
       }
       var bnBids = [], bnAsks = [];
-      var bnJ = await fetch(getEffectiveBnProxy() + encodeURIComponent(bnSym)).then(function(r) { return r.json(); });
+      var bnJ = await fetch(buildBnDepthUrl(bnSym)).then(function(r) { return r.json(); });
       bnBids = bnJ && bnJ.bids && bnJ.bids.length ? bnJ.bids : [];
       bnAsks = bnJ && bnJ.asks && bnJ.asks.length ? bnJ.asks : [];
       if (!(mid > 0) && bnBids.length && bnAsks.length) {
