@@ -2,7 +2,7 @@
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
 // 界面版本号：执行 ./install-hooks.sh（会 git config --local core.hooksPath .githooks）后，每次 commit 自动 +1；勿仅用全局 ~/.git-hooks，否则本仓库 pre-commit 不跑、版本不变。
 // 亦可手工改 x.y.z 或运行 php tools/bump_mm_version.php
-define('MM_UI_VERSION', '1.5.6');
+define('MM_UI_VERSION', '1.5.5');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
@@ -200,6 +200,14 @@ tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
 .btn-k-apply{font-size:9px;padding:3px 7px;border-radius:6px;border:1px solid var(--border);background:var(--bg3);cursor:pointer;color:var(--text2);font-weight:600}
 .btn-k-apply:hover{background:var(--green-bg);border-color:var(--green);color:var(--green)}
 .box-nf-drag-ico{opacity:.65;font-size:10px}
+.k-step-select{padding:3px 6px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);font-size:11px;color:var(--text);cursor:pointer}
+.box-k-step-lbl{font-size:11px;color:var(--text2);display:inline-flex;align-items:center;gap:4px;font-weight:600}
+.box-k-intent{font-size:8px;font-weight:700;padding:1px 5px;border-radius:4px;margin-top:2px;line-height:1.4;display:inline-block;white-space:nowrap}
+.intent-critical{color:#dc2626;background:rgba(220,38,38,.1);border:1px solid rgba(220,38,38,.2)}
+.intent-low{color:#b45309;background:rgba(180,83,9,.08);border:1px solid rgba(180,83,9,.15)}
+.intent-ok{color:#059669;background:rgba(5,150,105,.08);border:1px solid rgba(5,150,105,.15)}
+.intent-high{color:#2563eb;background:rgba(37,99,235,.08);border:1px solid rgba(37,99,235,.15)}
+.intent-excess{color:#7c3aed;background:rgba(124,58,237,.08);border:1px solid rgba(124,58,237,.15)}
 .box-tbl .btn-icon{padding:2px 5px;font-size:9px;border-radius:4px}
 
 /* 开关 */
@@ -263,14 +271,17 @@ tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
 .trust-ticks-cell .ticks-n{display:block;font-size:8px;color:var(--purple);font-weight:800;margin-top:1px;font-variant-numeric:tabular-nums}
 .price-real-note{font-size:8px;color:var(--text3);margin-top:2px;font-weight:500;line-height:1.2}
 
-.depth-compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 10px 10px}
-@media(max-width:900px){.depth-compare{grid-template-columns:1fr}}
-.depth-panel{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:6px;min-height:120px}
-.depth-panel h5{margin:0 0 4px;font-size:9px;color:var(--text3);text-transform:uppercase}
-.depth-chart{position:relative;height:96px;display:flex;align-items:flex-end;gap:1px}
-.depth-bar{flex:1;min-width:2px;border-radius:2px 2px 0 0;transition:height .2s}
-.depth-bar.bid{background:linear-gradient(180deg,#34d399,var(--green))}
-.depth-bar.ask{background:linear-gradient(180deg,#f87171,var(--red))}
+.depth-overview{padding:10px;border-bottom:1px solid var(--border2)}
+.depth-overview-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+@media(max-width:700px){.depth-overview-grid{grid-template-columns:1fr}}
+.depth-ov-col{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px 12px;text-align:center;transition:border-color .15s}
+.depth-ov-cfg{border-left:3px solid var(--purple)}
+.depth-ov-our{border-left:3px solid var(--blue)}
+.depth-ov-bn{border-left:3px solid var(--yellow)}
+.depth-ov-title{font-size:10px;font-weight:800;color:var(--text2);margin-bottom:6px;letter-spacing:.02em}
+.depth-ov-buy{font-size:13px;font-weight:700;color:var(--green);margin-bottom:3px;font-variant-numeric:tabular-nums}
+.depth-ov-sell{font-size:13px;font-weight:700;color:var(--red);font-variant-numeric:tabular-nums}
+.depth-ov-pct{font-size:9px;color:var(--text3);margin-top:5px;font-weight:600}
 .depth-legend{font-size:8px;color:var(--text3);margin-top:3px}
 .depth-legend-compact{font-size:8px;line-height:1.35}
 .depth-meta-bar{display:flex;flex-wrap:wrap;gap:10px 16px;padding:6px 10px;background:var(--bg3);border-top:1px solid var(--border2);font-size:10px;line-height:1.45;color:var(--text2);align-items:center}
@@ -329,26 +340,6 @@ tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
 .ws-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--text3);margin-left:6px;vertical-align:middle}
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 .ws-dot.err{background:var(--red)}
-
-.depth-summary-compare{padding:8px 10px;font-size:10px;background:var(--bg4);border-top:1px solid var(--border2)}
-.depth-summary-tbl{width:100%;border-collapse:collapse;font-size:10px;margin-bottom:6px}
-.depth-summary-tbl th{text-align:left;font-size:8px;font-weight:800;color:var(--text3);text-transform:uppercase;padding:3px 8px;border-bottom:1px solid var(--border2)}
-.depth-summary-tbl td{padding:4px 8px;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--border2)}
-.depth-summary-unit{font-size:9px;color:var(--text3)}
-.depth-intent-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
-.depth-intent-label{font-size:9px;font-weight:800;color:var(--text2)}
-.depth-intent-tag{font-size:9px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--border2);background:var(--bg3);color:var(--text2)}
-.depth-intent-tag.intent-bull{background:rgba(34,197,94,.1);color:var(--green);border-color:rgba(34,197,94,.25)}
-.depth-intent-tag.intent-bear{background:rgba(239,68,68,.08);color:var(--red);border-color:rgba(239,68,68,.2)}
-.depth-intent-tag.intent-neutral{background:var(--blue-bg);color:var(--blue);border-color:rgba(37,99,235,.2)}
-.depth-intent-tag.intent-cov-ok{background:rgba(34,197,94,.1);color:var(--green);border-color:rgba(34,197,94,.25)}
-.depth-intent-tag.intent-cov-low{background:rgba(180,83,9,.08);color:var(--yellow);border-color:rgba(180,83,9,.2)}
-.depth-intent-tag.intent-cov-bad{background:rgba(239,68,68,.08);color:var(--red);border-color:rgba(239,68,68,.2)}
-.box-k-intent{font-size:8px;font-weight:700;line-height:1.3;min-height:12px}
-.k-intent-surplus{color:var(--green)}
-.k-intent-ok{color:var(--green)}
-.k-intent-low{color:var(--yellow)}
-.k-intent-critical{color:var(--red)}
 
 .knock-json{font-size:10px;font-family:ui-monospace,monospace;background:var(--bg3);padding:6px 8px;border-radius:6px;max-height:72px;overflow:auto;white-space:pre-wrap;word-break:break-all;cursor:pointer;border:1px dashed var(--border)}
 .price-float-cell{vertical-align:top;max-width:118px;white-space:normal!important;font-size:10px;line-height:1.2}
