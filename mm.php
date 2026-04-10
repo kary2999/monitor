@@ -2,7 +2,7 @@
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
 // 界面版本号：执行 ./install-hooks.sh（会 git config --local core.hooksPath .githooks）后，每次 commit 自动 +1；勿仅用全局 ~/.git-hooks，否则本仓库 pre-commit 不跑、版本不变。
 // 亦可手工改 x.y.z 或运行 php tools/bump_mm_version.php
-define('MM_UI_VERSION', '1.5.5');
+define('MM_UI_VERSION', '1.5.6');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
@@ -275,7 +275,7 @@ tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
 .depth-overview-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 @media(max-width:700px){.depth-overview-grid{grid-template-columns:1fr}}
 .depth-ov-col{background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px 12px;text-align:center;transition:border-color .15s}
-.depth-ov-cfg{border-left:3px solid var(--purple)}
+.depth-ov-tgt{border-left:3px solid var(--green)}
 .depth-ov-our{border-left:3px solid var(--blue)}
 .depth-ov-bn{border-left:3px solid var(--yellow)}
 .depth-ov-title{font-size:10px;font-weight:800;color:var(--text2);margin-bottom:6px;letter-spacing:.02em}

@@ -1820,48 +1820,30 @@ function extractOurBook(d) {
   return {bids: bids, asks: asks, mid: mid, stats: stats};
 }
 
-/** Box 配置预估深度：按各层 trust_num × avg(number_float) 累加 */
-function calcConfiguredDepthEstimate(boxes, benchMid, useBase) {
-  var buyTotal = 0, sellTotal = 0;
-  (boxes || []).forEach(function(box) {
-    if (box.status != 1 && box.status != '1') return;
-    var nf = parseNumericRange(box.number_float);
-    if (!nf) return;
-    var avgQty = (nf.lo + nf.hi) / 2;
-    var trustNum = parseInt(box.trust_num, 10) || 0;
-    var total = trustNum * avgQty;
-    if (!useBase && benchMid > 0) total *= benchMid;
-    if (box.direction == 1 || box.direction == '1') buyTotal += total;
-    else sellTotal += total;
-  });
-  return { buy: buyTotal, sell: sellTotal };
-}
-
 function updateDepthOverviewPanel() {
   var item = getItem(curPid);
   if (!item) return;
-  var boxes = D.boxes[item.pid] || [];
   var useBase = depthCompareUseBaseQty(item.symbol);
   var numPrec = item.number_precision != null ? item.number_precision : 8;
-  var unit = useBase ? depthCompareBaseAssetFromSymbol(item.symbol) : 'U';
-  var ep = getEpEntry(item.symbol_id);
-  var benchMid = ep ? pickBenchMid(ep, item.benchmark_exchange) : null;
-  var cfg = calcConfiguredDepthEstimate(boxes, benchMid || 0, useBase);
+  var unit = useBase ? depthCompareBaseAssetFromSymbol(item.symbol) : 'USDT';
   var fmtV = function(n) { return formatDepthBandVal(n, useBase, numPrec); };
 
+  var goalEl = document.getElementById('depthTargetGoalPct');
+  var goalPct = goalEl ? parseFloat(goalEl.value) : 30;
+  if (!isFinite(goalPct)) goalPct = 30;
+  goalPct = Math.max(0, Math.min(100, goalPct));
+  var goalFrac = goalPct / 100;
+
   var els = {
-    cfgBuy: document.getElementById('dovCfgBuy'),
-    cfgSell: document.getElementById('dovCfgSell'),
+    tgtBuy: document.getElementById('dovTgtBuy'),
+    tgtSell: document.getElementById('dovTgtSell'),
+    tgtPct: document.getElementById('dovTgtPct'),
     ourBuy: document.getElementById('dovOurBuy'),
     ourSell: document.getElementById('dovOurSell'),
+    ourPct: document.getElementById('dovOurPct'),
     bnBuy: document.getElementById('dovBnBuy'),
-    bnSell: document.getElementById('dovBnSell'),
-    cfgPct: document.getElementById('dovCfgPct'),
-    ourPct: document.getElementById('dovOurPct')
+    bnSell: document.getElementById('dovBnSell')
   };
-
-  if (els.cfgBuy) els.cfgBuy.textContent = '买 ' + fmtV(cfg.buy) + ' ' + unit;
-  if (els.cfgSell) els.cfgSell.textContent = '卖 ' + fmtV(cfg.sell) + ' ' + unit;
 
   var snap = window._lastDepthRatio;
   var bmid = window._depthLastMid || 0;
@@ -1871,24 +1853,49 @@ function updateDepthOverviewPanel() {
   var bnA = window._depthLastBnAsks || [];
   var bandFn = pickDepthBandFn(useBase);
 
+  var o1 = { bid: 0, ask: 0 };
+  var b1 = { bid: 0, ask: 0 };
+
   if (bmid > 0 && (ourB.length || ourA.length)) {
-    var o1 = bandFn(ourB, ourA, bmid, 0.01);
+    o1 = bandFn(ourB, ourA, bmid, 0.01);
     if (els.ourBuy) els.ourBuy.textContent = '买 ' + fmtV(o1.bid) + ' ' + unit;
     if (els.ourSell) els.ourSell.textContent = '卖 ' + fmtV(o1.ask) + ' ' + unit;
   } else {
     if (els.ourBuy) els.ourBuy.textContent = '买 —';
     if (els.ourSell) els.ourSell.textContent = '卖 —';
   }
+  if (els.ourPct && snap && snap.rMin != null) {
+    els.ourPct.textContent = 'Axon/币安 ' + snap.rMin.toFixed(1) + '%';
+  }
+
   if (bmid > 0 && (bnB.length || bnA.length)) {
-    var b1 = bandFn(bnB, bnA, bmid, 0.01);
+    b1 = bandFn(bnB, bnA, bmid, 0.01);
     if (els.bnBuy) els.bnBuy.textContent = '买 ' + fmtV(b1.bid) + ' ' + unit;
     if (els.bnSell) els.bnSell.textContent = '卖 ' + fmtV(b1.ask) + ' ' + unit;
-    if (els.ourPct && snap && snap.rMin != null) {
-      els.ourPct.textContent = 'Axon/币安 ' + snap.rMin.toFixed(1) + '%';
-    }
   } else {
     if (els.bnBuy) els.bnBuy.textContent = '买 —';
     if (els.bnSell) els.bnSell.textContent = '卖 —';
+  }
+
+  var tgtBid = b1.bid * goalFrac;
+  var tgtAsk = b1.ask * goalFrac;
+  if (els.tgtBuy) els.tgtBuy.textContent = (tgtBid > 0) ? '买 ' + fmtV(tgtBid) + ' ' + unit : '买 —';
+  if (els.tgtSell) els.tgtSell.textContent = (tgtAsk > 0) ? '卖 ' + fmtV(tgtAsk) + ' ' + unit : '卖 —';
+
+  if (els.tgtPct) {
+    if (tgtBid > 0 || tgtAsk > 0) {
+      var minTgt = Math.min(tgtBid || Infinity, tgtAsk || Infinity);
+      var minOur = Math.min(o1.bid || 0, o1.ask || 0);
+      if (minTgt > 0 && minTgt < Infinity && minOur > 0) {
+        var fillPct = (minOur / minTgt) * 100;
+        els.tgtPct.textContent = '完成 ' + fillPct.toFixed(1) + '%';
+        els.tgtPct.style.color = fillPct >= 90 ? 'var(--green)' : (fillPct >= 50 ? 'var(--yellow)' : 'var(--red)');
+      } else {
+        els.tgtPct.textContent = '';
+      }
+    } else {
+      els.tgtPct.textContent = '';
+    }
   }
 }
 
@@ -1945,10 +1952,10 @@ function renderDetail() {
   html += '<div class="market-head"><h4 title="配置预估、自主实际深度与币安深度的对比概览">📊 深度对比 · '+esc(MM_BRAND_OUR)+' vs Binance</h4>';
   html += '<span id="wsStatus" class="ws-dot" title="WS 未连接"></span>';
   html += '<button class="btn btn-ghost" style="font-size:11px;padding:4px 10px;margin-left:auto" onclick="refreshDepthNow()">🔄 刷新深度</button></div>';
-  // 深度概览面板（配置预估 vs Axon 实际 vs 币安）
+  // 深度概览面板（目标 vs Axon 实际 vs 币安）
   html += '<div id="depthOverviewPanel" class="depth-overview">';
   html += '<div class="depth-overview-grid">';
-  html += '<div class="depth-ov-col depth-ov-cfg"><div class="depth-ov-title">📦 配置预估</div><div class="depth-ov-buy" id="dovCfgBuy">买 —</div><div class="depth-ov-sell" id="dovCfgSell">卖 —</div><div class="depth-ov-pct" id="dovCfgPct"></div></div>';
+  html += '<div class="depth-ov-col depth-ov-tgt"><div class="depth-ov-title">🎯 深度目标 (±1%)</div><div class="depth-ov-buy" id="dovTgtBuy">买 —</div><div class="depth-ov-sell" id="dovTgtSell">卖 —</div><div class="depth-ov-pct" id="dovTgtPct"></div></div>';
   html += '<div class="depth-ov-col depth-ov-our"><div class="depth-ov-title">🔵 '+esc(MM_BRAND_OUR)+' 实际 (±1%)</div><div class="depth-ov-buy" id="dovOurBuy">买 —</div><div class="depth-ov-sell" id="dovOurSell">卖 —</div><div class="depth-ov-pct" id="dovOurPct"></div></div>';
   html += '<div class="depth-ov-col depth-ov-bn"><div class="depth-ov-title">🟡 Binance (±1%)</div><div class="depth-ov-buy" id="dovBnBuy">买 —</div><div class="depth-ov-sell" id="dovBnSell">卖 —</div><div class="depth-ov-pct" id="dovBnPct"></div></div>';
   html += '</div></div>';
@@ -2245,6 +2252,7 @@ function onDepthGoalPctInput() {
     var n = parseFloat(el.value);
     if (isFinite(n)) sessionStorage.setItem(DEPTH_GOAL_STORAGE_KEY, String(Math.max(0, Math.min(100, n))));
   }
+  updateDepthOverviewPanel();
   updateBoxTierKColumns();
 }
 
