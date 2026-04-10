@@ -7,7 +7,6 @@ var MM_API = MM_CFG.apiUrl || 'mm_api.php';
 var EXCHANGE_PRICE_LIST = MM_CFG.exchangePriceList || 'https://app.nn88zl.com/spot/read/debug/exchangePriceList';
 var DEPTH_OUR = MM_CFG.depthOurPrefix || (MM_API + '?proxy=depth&symbol_id=');
 var BN_PROXY = MM_CFG.bnProxy || 'index.php?proxy=bn_depth&symbol=';
-var BN_DIRECT_URL = 'https://api.binance.com/api/v3/depth';
 var BN_DEPTH_REST_LIMIT = 5000;
 /** WS 增量推盘后防抖刷新 UI（避免每帧拉铺单 depth） */
 var BN_WS_UI_DEBOUNCE_MS = 500;
@@ -63,9 +62,9 @@ function getEffectiveDepthOur() {
   return depthOurUrlFromApiBase(getEffectiveMmApi());
 }
 
-/** 币安深度 URL：浏览器直连 api.binance.com */
+/** 币安深度 URL：走同源 PHP 代理避免 CORS */
 function buildBnDepthUrl(symbol) {
-  return BN_DIRECT_URL + '?symbol=' + encodeURIComponent(symbol) + '&limit=' + BN_DEPTH_REST_LIMIT;
+  return BN_PROXY + encodeURIComponent(symbol);
 }
 
 /** POST 到 mm_api 时用，去掉已有 query */
@@ -1106,7 +1105,7 @@ function updateDepthBookMetaBar(ourBids, ourAsks, bnBids, bnAsks, bmid) {
   h += '<span class="depth-meta-sep" title="'+escAttr(tipFar)+'">币安 <b>'+eb.nb+'</b>买/<b>'+eb.na+'</b>卖';
   if (eb.maxSpanPct != null && isFinite(eb.maxSpanPct)) h += ' · 最远<b>'+eb.maxSpanPct.toFixed(2)+'%</b>';
   h += '</span>';
-  h += '<span class="depth-meta-seg depth-meta-dim">币安 REST 全量 · 手动刷新</span>';
+  h += '<span class="depth-meta-seg depth-meta-dim">币安 REST ' + BN_DEPTH_REST_LIMIT + ' 档 · 手动刷新</span>';
   el.innerHTML = h;
 }
 
@@ -1938,7 +1937,7 @@ function renderDetail() {
   // 深度对比（选项卡：柱状 / 多档覆盖 / 自主深度曲线）
   html += '<div class="market-card">';
   html += '<div class="market-head"><h4 title="配置预估、自主实际深度与币安深度的对比概览">📊 深度对比 · '+esc(MM_BRAND_OUR)+' vs Binance</h4>';
-  html += '<span class="ws-dot on" title="币安深度：浏览器直连 api.binance.com REST 全量快照"></span>';
+  html += '<span class="ws-dot on" title="币安深度：PHP 代理 REST 全量快照（5000 档）"></span>';
   html += '<button class="btn btn-ghost" style="font-size:11px;padding:4px 10px;margin-left:auto" onclick="refreshDepthNow()">🔄 刷新深度</button></div>';
   // 深度概览面板（目标 vs Axon 实际 vs 币安）
   html += '<div id="depthOverviewPanel" class="depth-overview">';
