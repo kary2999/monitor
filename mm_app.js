@@ -2158,9 +2158,8 @@ function bnMapsToSortedArrays(bidsMap, asksMap, limit) {
   var askEnt = [];
   asksMap.forEach(function(q, p) { askEnt.push([p, q]); });
   askEnt.sort(function(a, b) { return parseFloat(a[0]) - parseFloat(b[0]); });
-  if (bidEnt.length > limit) bidEnt = bidEnt.slice(-limit);
+  if (bidEnt.length > limit) bidEnt = bidEnt.slice(0, limit);
   if (askEnt.length > limit) askEnt = askEnt.slice(0, limit);
-  bidEnt.reverse();
   return { bids: bidEnt, asks: askEnt };
 }
 
