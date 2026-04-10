@@ -1047,8 +1047,8 @@ function pickBenchMid(entry, preferEx) {
   return isFinite(n) && n > 0 ? n : null;
 }
 
-function calcBnDepth1Pct(bids, asks, mid, useBase) {
-  return pickDepthBandFn(!!useBase)(bids, asks, mid, 0.01);
+function calcBnDepthAtBand(bids, asks, mid, useBase) {
+  return pickDepthBandFn(!!useBase)(bids, asks, mid, getDepthBandFrac());
 }
 
 /** 以 mid 为锚的对称带宽：买侧累计 [mid*(1-frac), mid]、卖侧 [mid, mid*(1+frac)] 内 USDT（frac 为小数，0.0001=万1） */
@@ -1151,6 +1151,70 @@ function refreshDepthCoverageFromUI() {
   renderDepthCoverageRows(m, window._depthLastOurBids || [], window._depthLastOurAsks || [], window._depthLastBnBids || [], window._depthLastBnAsks || []);
 }
 
+var DEPTH_BAND_KEY = 'mmDepthBandFrac';
+var DEPTH_BAND_OPTIONS = [
+  { label: '万1', frac: 0.0001 },
+  { label: '万5', frac: 0.0005 },
+  { label: '千1', frac: 0.001 },
+  { label: '千5', frac: 0.005 },
+  { label: '百1', frac: 0.01 },
+  { label: '百5', frac: 0.05 }
+];
+
+function getDepthBandFrac() {
+  try {
+    var v = sessionStorage.getItem(DEPTH_BAND_KEY);
+    if (v) { var n = parseFloat(v); if (n > 0 && isFinite(n)) return n; }
+  } catch (e) {}
+  return 0.01;
+}
+
+function getDepthBandLabel(frac) {
+  for (var i = 0; i < DEPTH_BAND_OPTIONS.length; i++) {
+    if (DEPTH_BAND_OPTIONS[i].frac === frac) return DEPTH_BAND_OPTIONS[i].label;
+  }
+  return '±' + (frac * 100) + '%';
+}
+
+function onDepthBandChange() {
+  var el = document.getElementById('depthBandSelect');
+  if (!el) return;
+  var frac = parseFloat(el.value);
+  if (!isFinite(frac) || frac <= 0) return;
+  try { sessionStorage.setItem(DEPTH_BAND_KEY, String(frac)); } catch (e) {}
+  refreshDepthRatioFromCache();
+}
+window.onDepthBandChange = onDepthBandChange;
+
+function refreshDepthRatioFromCache() {
+  var bmid = window._depthLastMid || 0;
+  if (!(bmid > 0)) return;
+  var ourB = window._depthLastOurBids || [];
+  var ourA = window._depthLastOurAsks || [];
+  var bnB = window._depthLastBnBids || [];
+  var bnA = window._depthLastBnAsks || [];
+  var item = getItem(curPid);
+  var useBase = item && depthCompareUseBaseQty(item.symbol);
+  var bandFn = pickDepthBandFn(useBase);
+  var frac = getDepthBandFrac();
+
+  var o1 = bandFn(ourB, ourA, bmid, frac);
+  var b1 = bandFn(bnB, bnA, bmid, frac);
+  var rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
+  var rAsk = b1.ask > 0 ? o1.ask / b1.ask * 100 : null;
+  var rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
+
+  window._lastDepthRatio = { rBid: rBid, rAsk: rAsk, rMin: rMin, o1: o1, b1: b1, bmid: bmid };
+
+  var rv = document.getElementById('depthRatioVal');
+  if (rv) {
+    var bandLbl = getDepthBandLabel(frac);
+    rv.textContent = rMin != null ? rMin.toFixed(1) + '%' : '—';
+  }
+  updateDepthOverviewPanel();
+  updateBoxTierKColumns();
+}
+
 /** 多档位覆盖：与 UI 万1/万5/千1… 对应的小数带宽 */
 var DEPTH_COVERAGE_TIERS = [
   { label: '万1', frac: 0.0001, badges: ['L1'] },
@@ -1175,22 +1239,35 @@ function renderDepthCoverageRows(mid, ourBids, ourAsks, bnBids, bnAsks) {
   var tgtPct = tgtEl ? parseFloat(tgtEl.value) : 30;
   if (!isFinite(tgtPct)) tgtPct = 30;
   tgtPct = Math.max(0, Math.min(100, tgtPct));
+  var stFmt = getItem(curPid);
+  var useBaseFmt = stFmt && depthCompareUseBaseQty(stFmt.symbol);
+  var numPrecFmt = stFmt && stFmt.number_precision != null ? stFmt.number_precision : 8;
+  var unitFmt = useBaseFmt ? depthCompareBaseAssetFromSymbol(stFmt.symbol) : 'USDT';
+
   var html = '';
   DEPTH_COVERAGE_TIERS.forEach(function(tier, idx) {
     var o = bandFn(ourBids, ourAsks, mid, tier.frac);
     var b = bandFn(bnBids, bnAsks, mid, tier.frac);
     var hasBnBid = b.bid > 1e-12, hasBnAsk = b.ask > 1e-12;
-    var rB = hasBnBid ? o.bid / b.bid * 100 : (o.bid > 0 ? Infinity : 0);
-    var rA = hasBnAsk ? o.ask / b.ask * 100 : (o.ask > 0 ? Infinity : 0);
+    var hasOurBid = o.bid > 1e-12, hasOurAsk = o.ask > 1e-12;
+    var rB = hasBnBid ? o.bid / b.bid * 100 : (hasOurBid ? Infinity : 0);
+    var rA = hasBnAsk ? o.ask / b.ask * 100 : (hasOurAsk ? Infinity : 0);
+    var bothEmpty = !hasBnBid && !hasOurBid && !hasBnAsk && !hasOurAsk;
     var rMain = Math.min(rB, rA);
     var fmtR = function(v) { return isFinite(v) ? v.toFixed(1) + '%' : '∞'; };
-    var pctStr = isFinite(rMain) ? rMain.toFixed(1) + '%' : (rMain === Infinity ? '∞' : '0%');
+    var pctStr = bothEmpty ? '—' : (isFinite(rMain) ? rMain.toFixed(1) + '%' : (rMain === Infinity ? '∞' : '0%'));
     var bsStr = 'B ' + fmtR(rB) + ' / S ' + fmtR(rA);
-    var barW = rMain != null ? Math.min(100, Math.max(0, rMain)) : 0;
+    var barW = isFinite(rMain) ? Math.min(100, Math.max(0, rMain)) : 0;
     var badges = tier.badges.map(function(bn) { return '<span class="cov-badge">' + esc(bn) + '</span>'; }).join('');
+    var tipParts = [
+      '±' + tier.label + ' 带宽：',
+      MM_BRAND_OUR + ' 买 ' + formatDepthBandVal(o.bid, useBaseFmt, numPrecFmt) + ' / 卖 ' + formatDepthBandVal(o.ask, useBaseFmt, numPrecFmt) + ' ' + unitFmt,
+      '币安 买 ' + formatDepthBandVal(b.bid, useBaseFmt, numPrecFmt) + ' / 卖 ' + formatDepthBandVal(b.ask, useBaseFmt, numPrecFmt) + ' ' + unitFmt
+    ];
+    if (bothEmpty) tipParts.push('该带宽内双方均无挂单');
     html += '<div class="cov-row' + (idx === 0 ? ' cov-row-active' : '') + '">';
     html += '<span class="cov-lab">' + esc(tier.label) + '</span>';
-    html += '<div class="cov-bar-wrap" title="'+escAttr(MM_BRAND_OUR+' 相对币安深度占比，条长上限 100%')+'">';
+    html += '<div class="cov-bar-wrap" title="'+escAttr(tipParts.join('\n'))+'">';
     html += '<div class="cov-bar-fill" style="width:' + barW + '%"></div>';
     html += '<div class="cov-bar-marker" style="left:' + tgtPct + '%"></div>';
     html += '</div>';
@@ -1843,8 +1920,18 @@ function updateDepthOverviewPanel() {
   var o1 = { bid: 0, ask: 0 };
   var b1 = { bid: 0, ask: 0 };
 
+  var bandFrac = getDepthBandFrac();
+  var bandLbl = getDepthBandLabel(bandFrac);
+
+  var dovTgtTitle = document.querySelector('#depthOverviewPanel .depth-ov-tgt .depth-ov-title');
+  var dovOurTitle = document.querySelector('#depthOverviewPanel .depth-ov-our .depth-ov-title');
+  var dovBnTitle = document.querySelector('#depthOverviewPanel .depth-ov-bn .depth-ov-title');
+  if (dovTgtTitle) dovTgtTitle.textContent = '🎯 深度目标 (±' + bandLbl + ')';
+  if (dovOurTitle) dovOurTitle.textContent = '🔵 ' + MM_BRAND_OUR + ' 实际 (±' + bandLbl + ')';
+  if (dovBnTitle) dovBnTitle.textContent = '🟡 Binance (±' + bandLbl + ')';
+
   if (bmid > 0 && (ourB.length || ourA.length)) {
-    o1 = bandFn(ourB, ourA, bmid, 0.01);
+    o1 = bandFn(ourB, ourA, bmid, bandFrac);
     if (els.ourBuy) els.ourBuy.textContent = '买 ' + fmtV(o1.bid) + ' ' + unit;
     if (els.ourSell) els.ourSell.textContent = '卖 ' + fmtV(o1.ask) + ' ' + unit;
   } else {
@@ -1856,7 +1943,7 @@ function updateDepthOverviewPanel() {
   }
 
   if (bmid > 0 && (bnB.length || bnA.length)) {
-    b1 = bandFn(bnB, bnA, bmid, 0.01);
+    b1 = bandFn(bnB, bnA, bmid, bandFrac);
     if (els.bnBuy) els.bnBuy.textContent = '买 ' + fmtV(b1.bid) + ' ' + unit;
     if (els.bnSell) els.bnSell.textContent = '卖 ' + (b1.ask > 0 ? fmtV(b1.ask) : '0') + ' ' + unit;
   } else {
@@ -1942,19 +2029,25 @@ function renderDetail() {
   // 深度概览面板（目标 vs Axon 实际 vs 币安）
   html += '<div id="depthOverviewPanel" class="depth-overview">';
   html += '<div class="depth-overview-grid">';
-  html += '<div class="depth-ov-col depth-ov-tgt"><div class="depth-ov-title">🎯 深度目标 (±1%)</div><div class="depth-ov-buy" id="dovTgtBuy">买 —</div><div class="depth-ov-sell" id="dovTgtSell">卖 —</div><div class="depth-ov-pct" id="dovTgtPct"></div></div>';
-  html += '<div class="depth-ov-col depth-ov-our"><div class="depth-ov-title">🔵 '+esc(MM_BRAND_OUR)+' 实际 (±1%)</div><div class="depth-ov-buy" id="dovOurBuy">买 —</div><div class="depth-ov-sell" id="dovOurSell">卖 —</div><div class="depth-ov-pct" id="dovOurPct"></div></div>';
-  html += '<div class="depth-ov-col depth-ov-bn"><div class="depth-ov-title">🟡 Binance (±1%)</div><div class="depth-ov-buy" id="dovBnBuy">买 —</div><div class="depth-ov-sell" id="dovBnSell">卖 —</div><div class="depth-ov-pct" id="dovBnPct"></div></div>';
+  html += '<div class="depth-ov-col depth-ov-tgt"><div class="depth-ov-title">🎯 深度目标</div><div class="depth-ov-buy" id="dovTgtBuy">买 —</div><div class="depth-ov-sell" id="dovTgtSell">卖 —</div><div class="depth-ov-pct" id="dovTgtPct"></div></div>';
+  html += '<div class="depth-ov-col depth-ov-our"><div class="depth-ov-title">🔵 '+esc(MM_BRAND_OUR)+' 实际</div><div class="depth-ov-buy" id="dovOurBuy">买 —</div><div class="depth-ov-sell" id="dovOurSell">卖 —</div><div class="depth-ov-pct" id="dovOurPct"></div></div>';
+  html += '<div class="depth-ov-col depth-ov-bn"><div class="depth-ov-title">🟡 Binance</div><div class="depth-ov-buy" id="dovBnBuy">买 —</div><div class="depth-ov-sell" id="dovBnSell">卖 —</div><div class="depth-ov-pct" id="dovBnPct"></div></div>';
   html += '</div></div>';
 
   html += '<div class="depth-meta-bar" id="depthBookMeta"><span class="depth-meta-muted">刷新深度后显示档位与最远价格偏离</span></div>';
-  html += '<div class="ratio-row" title="'+escAttr(MM_BRAND_OUR+' 相对币安在 ±1% 价格带宽内的 USDT 深度占比；买卖两侧取较小值作为参考。')+'">';
-  html += '<span>±1% 较小侧：<span class="ratio-val" id="depthRatioVal">—</span></span>';
-  html += '<label title="仅作用于「覆盖」选项卡内条形图上的竖线刻度，与下方深度目标占比无关。">目标线 <input type="range" id="depthTargetPct" min="10" max="100" value="30" oninput="document.getElementById(\'depthTargetLbl\').textContent=this.value+\'%\';refreshDepthCoverageFromUI()"> <span id="depthTargetLbl">30%</span></label>';
+  html += '<div class="ratio-row">';
+  html += '<span>较小侧：<span class="ratio-val" id="depthRatioVal">—</span></span>';
+  html += '<label style="margin-left:12px">对比带宽 <select id="depthBandSelect" class="k-step-select" onchange="onDepthBandChange()" title="深度对比的价格带宽">';
+  var _curBandFrac = getDepthBandFrac();
+  DEPTH_BAND_OPTIONS.forEach(function(opt) {
+    html += '<option value="' + opt.frac + '"' + (opt.frac === _curBandFrac ? ' selected' : '') + '>±' + opt.label + '</option>';
+  });
+  html += '</select></label>';
+  html += '<label title="仅作用于「覆盖」选项卡内条形图上的竖线刻度，与下方深度目标占比无关。" style="margin-left:12px">目标线 <input type="range" id="depthTargetPct" min="10" max="100" value="30" oninput="document.getElementById(\'depthTargetLbl\').textContent=this.value+\'%\';refreshDepthCoverageFromUI()"> <span id="depthTargetLbl">30%</span></label>';
   html += '</div>';
   html += '<div class="ratio-row depth-goal-row">';
-  html += '<label title="'+escAttr(MM_BRAND_OUR+' 相对币安在 ±1% 带宽内累计 USDT 深度，买卖取较小值；与 Box 表各档「推 k」共用（0–100%）。')+'">深度目标 <input type="number" id="depthTargetGoalPct" min="0" max="100" step="1" value="30" style="width:56px;margin-left:6px" oninput="onDepthGoalPctInput()"> %</label>';
-  html += '<span id="depthRatioBreakdown" class="depth-ratio-brk" title="买/卖单侧占比及币安 ±1% 带宽内 USDT 规模"></span>';
+  html += '<label>深度目标 <input type="number" id="depthTargetGoalPct" min="0" max="100" step="1" value="30" style="width:56px;margin-left:6px" oninput="onDepthGoalPctInput()"> %</label>';
+  html += '<span id="depthRatioBreakdown" class="depth-ratio-brk"></span>';
   html += '</div>';
 
   html += '<div class="depth-tabs-bar">';
@@ -2600,15 +2693,15 @@ function updateBoxTierKColumns() {
   if (br) {
     br.removeAttribute('title');
     if (snap && snap.bmid > 0 && snap.b1 && (snap.b1.bid > 0 || snap.b1.ask > 0)) {
+      var brkBandLbl = getDepthBandLabel(getDepthBandFrac());
       var btxt = snap.rBid != null ? snap.rBid.toFixed(1) + '%' : '—';
       var stxt = snap.rAsk != null ? snap.rAsk.toFixed(1) + '%' : '—';
-      br.textContent = '买 ' + btxt + ' · 卖 ' + stxt + ' · Bn±1% ' + formatDepthBandVal(snap.b1.bid, useBaseOpt, numPrecHint) + '/' + formatDepthBandVal(snap.b1.ask, useBaseOpt, numPrecHint);
+      br.textContent = '买 ' + btxt + ' · 卖 ' + stxt + ' · Bn±' + brkBandLbl + ' ' + formatDepthBandVal(snap.b1.bid, useBaseOpt, numPrecHint) + '/' + formatDepthBandVal(snap.b1.ask, useBaseOpt, numPrecHint);
       br.title = useBaseOpt
-        ? ('买侧/卖侧：' + MM_BRAND_OUR + ' 相对币安在 ±1% 带宽内单侧占比（按基准币数量）；Bn±1%：币安买卖侧在该带宽内的 ' + baseLabOpt + ' 数量。')
-        : ('买侧/卖侧：' + MM_BRAND_OUR + ' 相对币安在 ±1% 带宽内单侧占比；Bn±1%：币安买卖侧在该带宽内的 USDT 深度规模。');
+        ? ('买侧/卖侧：' + MM_BRAND_OUR + ' 相对币安在 ±' + brkBandLbl + ' 带宽内单侧占比（按基准币数量）')
+        : ('买侧/卖侧：' + MM_BRAND_OUR + ' 相对币安在 ±' + brkBandLbl + ' 带宽内单侧占比');
     } else {
       br.textContent = '明细：刷新深度后显示';
-      br.title = useBaseOpt ? '展示买侧/卖侧占比及币安 ±1% 带宽内基准币数量深度。' : '展示买侧/卖侧占比及币安 ±1% 带宽内 USDT 深度。';
     }
   }
 
@@ -2742,12 +2835,14 @@ async function refreshDepthNow() {
     }
 
     var rv = document.getElementById('depthRatioVal');
-    var o1 = calcBnDepth1Pct(our.bids, our.asks, bmid, useBaseDepth);
+    var bandFrac = getDepthBandFrac();
+    var bandLbl = getDepthBandLabel(bandFrac);
+    var o1 = calcBnDepthAtBand(our.bids, our.asks, bmid, useBaseDepth);
     var b1 = { bid: 0, ask: 0 };
     var rBid = null, rAsk = null, rMin = null;
 
     if (bnBids.length && bnAsks.length) {
-      b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid, useBaseDepth);
+      b1 = calcBnDepthAtBand(bnBids, bnAsks, bmid, useBaseDepth);
       rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
       rAsk = b1.ask > 0 ? o1.ask / b1.ask * 100 : null;
       rMin = (rBid != null && rAsk != null) ? Math.min(rBid, rAsk) : (rBid != null ? rBid : rAsk);
@@ -2755,7 +2850,7 @@ async function refreshDepthNow() {
     if (rv) {
       rv.textContent = rMin != null ? rMin.toFixed(1) + '%' : '—';
       rv.title = rMin != null
-        ? (MM_BRAND_OUR + '/币安 ±1% 带宽内深度占比（按' + (useBaseDepth ? '基准币数量' : 'USDT') + '计），买卖取较小值')
+        ? (MM_BRAND_OUR + '/币安 ±' + bandLbl + ' 带宽内深度占比（按' + (useBaseDepth ? '基准币数量' : 'USDT') + '计），买卖取较小值')
         : '缺 ' + MM_BRAND_OUR + ' 或币安深度，无法计算';
     }
 
