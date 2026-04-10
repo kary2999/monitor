@@ -2,7 +2,7 @@
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
 // 界面版本号：执行 ./install-hooks.sh（会 git config --local core.hooksPath .githooks）后，每次 commit 自动 +1；勿仅用全局 ~/.git-hooks，否则本仓库 pre-commit 不跑、版本不变。
 // 亦可手工改 x.y.z 或运行 php tools/bump_mm_version.php
-define('MM_UI_VERSION', '1.5.4');
+define('MM_UI_VERSION', '1.5.5');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
@@ -329,6 +329,26 @@ tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
 .ws-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--text3);margin-left:6px;vertical-align:middle}
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 .ws-dot.err{background:var(--red)}
+
+.depth-summary-compare{padding:8px 10px;font-size:10px;background:var(--bg4);border-top:1px solid var(--border2)}
+.depth-summary-tbl{width:100%;border-collapse:collapse;font-size:10px;margin-bottom:6px}
+.depth-summary-tbl th{text-align:left;font-size:8px;font-weight:800;color:var(--text3);text-transform:uppercase;padding:3px 8px;border-bottom:1px solid var(--border2)}
+.depth-summary-tbl td{padding:4px 8px;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--border2)}
+.depth-summary-unit{font-size:9px;color:var(--text3)}
+.depth-intent-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+.depth-intent-label{font-size:9px;font-weight:800;color:var(--text2)}
+.depth-intent-tag{font-size:9px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--border2);background:var(--bg3);color:var(--text2)}
+.depth-intent-tag.intent-bull{background:rgba(34,197,94,.1);color:var(--green);border-color:rgba(34,197,94,.25)}
+.depth-intent-tag.intent-bear{background:rgba(239,68,68,.08);color:var(--red);border-color:rgba(239,68,68,.2)}
+.depth-intent-tag.intent-neutral{background:var(--blue-bg);color:var(--blue);border-color:rgba(37,99,235,.2)}
+.depth-intent-tag.intent-cov-ok{background:rgba(34,197,94,.1);color:var(--green);border-color:rgba(34,197,94,.25)}
+.depth-intent-tag.intent-cov-low{background:rgba(180,83,9,.08);color:var(--yellow);border-color:rgba(180,83,9,.2)}
+.depth-intent-tag.intent-cov-bad{background:rgba(239,68,68,.08);color:var(--red);border-color:rgba(239,68,68,.2)}
+.box-k-intent{font-size:8px;font-weight:700;line-height:1.3;min-height:12px}
+.k-intent-surplus{color:var(--green)}
+.k-intent-ok{color:var(--green)}
+.k-intent-low{color:var(--yellow)}
+.k-intent-critical{color:var(--red)}
 
 .knock-json{font-size:10px;font-family:ui-monospace,monospace;background:var(--bg3);padding:6px 8px;border-radius:6px;max-height:72px;overflow:auto;white-space:pre-wrap;word-break:break-all;cursor:pointer;border:1px dashed var(--border)}
 .price-float-cell{vertical-align:top;max-width:118px;white-space:normal!important;font-size:10px;line-height:1.2}
