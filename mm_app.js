@@ -737,6 +737,86 @@ function formatQtyRangeAtPrecision(lo, hi, numberPrecision) {
   return formatQtyAtPrecision(lo, numberPrecision) + '-' + formatQtyAtPrecision(hi, numberPrecision);
 }
 
+/** 最小数量步长 ×10（固量网格，避免碎小数） */
+function minQtyStepTimesTen(numberPrecision) {
+  var p = clampNumberPrecision(numberPrecision);
+  return 10 * Math.pow(10, -p);
+}
+
+/**
+ * 推 k 向上进位：<0.1 按 0.01；<1 按 0.1；<5 取整向上；5～10 进到 10；更大按 5 的倍数向上。
+ */
+function snapRecommendedKCeil(k) {
+  if (!isFinite(k) || k <= 0) return null;
+  if (k < 0.1) return Math.ceil(k * 100 - 1e-12) / 100;
+  if (k < 1) return Math.ceil(k * 10 - 1e-12) / 10;
+  if (k < 5) return Math.ceil(k - 1e-12);
+  if (k <= 10) return 10;
+  return Math.ceil(k / 5 - 1e-12) * 5;
+}
+
+function snapRecommendedKFloor(k) {
+  if (!isFinite(k) || k <= 0) return null;
+  if (k < 0.1) return Math.max(0.01, Math.floor(k * 100 + 1e-12) / 100);
+  if (k < 1) return Math.max(0.1, Math.floor(k * 10 + 1e-12) / 10);
+  if (k < 5) return Math.max(1, Math.floor(k + 1e-12));
+  if (k <= 10) return 5;
+  return Math.floor(k / 5 + 1e-12) * 5;
+}
+
+function snapRecommendedKNearest(k) {
+  if (!isFinite(k) || k <= 0) return null;
+  var up = snapRecommendedKCeil(k);
+  var down = snapRecommendedKFloor(k);
+  if (up == null) return down;
+  if (down == null || down <= 0) return up;
+  if (up === down) return up;
+  return (Math.abs(k - down) <= Math.abs(k - up)) ? down : up;
+}
+
+function depthKIntentLabel(rPct, goal) {
+  if (rPct == null || !isFinite(rPct) || goal <= 0) return { text: '', cls: '' };
+  var ratio = rPct / goal;
+  if (ratio >= 1.5) return { text: '↓超额·可减', cls: 'k-intent-surplus' };
+  if (ratio >= 0.9) return { text: '✓达标', cls: 'k-intent-ok' };
+  if (ratio >= 0.5) return { text: '↑偏少', cls: 'k-intent-low' };
+  return { text: '⚠不足·需增', cls: 'k-intent-critical' };
+}
+
+/** 固量两端按「10×最小步长」网格向上取整，再压回 number_precision */
+function snapNumberFloatLoHiToTenGrid(lo, hi, numberPrecision) {
+  if (!isFinite(lo) || !isFinite(hi)) return { lo: lo, hi: hi };
+  var g = minQtyStepTimesTen(numberPrecision);
+  if (!(g > 0)) return { lo: lo, hi: hi };
+  var a = Math.min(lo, hi);
+  var b = Math.max(lo, hi);
+  a = Math.ceil(a / g - 1e-15) * g;
+  b = Math.ceil(b / g - 1e-15) * g;
+  if (a > b) {
+    var t = a;
+    a = b;
+    b = t;
+  }
+  return {
+    lo: roundToQtyPrecision(a, numberPrecision),
+    hi: roundToQtyPrecision(b, numberPrecision)
+  };
+}
+
+/** 相对/绝对变化过小则不必改库 */
+function numberFloatMergeIsNegligible(prevRaw, nextMerged, numberPrecision) {
+  var a = parseNumericRange(prevRaw);
+  var b = parseNumericRange(nextMerged);
+  if (!a || !b) return false;
+  var g = minQtyStepTimesTen(numberPrecision);
+  var dLo = Math.abs(a.lo - b.lo);
+  var dHi = Math.abs(a.hi - b.hi);
+  if (dLo < g * 0.5 && dHi < g * 0.5) return true;
+  var rLo = dLo / Math.max(Math.abs(a.lo), 1e-12);
+  var rHi = dHi / Math.max(Math.abs(a.hi), 1e-12);
+  return rLo < 0.02 && rHi < 0.02;
+}
+
 /** 等比缩放后按策略 number_precision 量化（固量/变量建议） */
 function scaleQtyRangeStr(raw, k, numberPrecision) {
   var r = parseNumericRange(raw);
@@ -1854,33 +1934,27 @@ function renderDetail() {
   }
   html += '</div></div>';
 
-  // 深度对比（选项卡：柱状 / 多档覆盖 / 自主深度曲线）
+  // 深度对比（选项卡：覆盖 / 自主深度曲线）
   html += '<div class="market-card">';
-  html += '<div class="market-head"><h4 title="柱状与占优先看中间价 ±1% 带宽内的累计 USDT 深度">📊 深度对比 · '+esc(MM_BRAND_OUR)+' vs Binance</h4>';
+  html += '<div class="market-head"><h4 title="中间价 ±1% 带宽内累计深度对比">📊 深度对比 · '+esc(MM_BRAND_OUR)+' vs Binance</h4>';
   html += '<span id="wsStatus" class="ws-dot" title="WS 未连接"></span>';
   html += '<button class="btn btn-ghost" style="font-size:11px;padding:4px 10px;margin-left:auto" onclick="refreshDepthNow()">🔄 刷新深度</button></div>';
+  html += '<div class="depth-meta-bar" id="depthBookMeta"><span class="depth-meta-muted">刷新深度后显示档位与最远价格偏离</span></div>';
+  html += '<div class="ratio-row" title="'+escAttr(MM_BRAND_OUR+' 相对币安在 ±1% 价格带宽内的深度占比；买卖两侧取较小值作为参考。')+'">';
+  html += '<span>±1% 较小侧：<span class="ratio-val" id="depthRatioVal">—</span></span>';
+  html += '<label title="覆盖选项卡内条形图上的竖线刻度">目标线 <input type="range" id="depthTargetPct" min="10" max="100" value="30" oninput="document.getElementById(\'depthTargetLbl\').textContent=this.value+\'%\';refreshDepthCoverageFromUI()"> <span id="depthTargetLbl">30%</span></label>';
+  html += '</div>';
+  html += '<div class="ratio-row depth-goal-row">';
+  html += '<label title="'+escAttr(MM_BRAND_OUR+' 相对币安在 ±1% 带宽内累计深度，买卖取较小值；与 Box 表各档「推 k」共用（0–100%）。')+'">深度目标 <input type="number" id="depthTargetGoalPct" min="0" max="100" step="1" value="30" style="width:56px;margin-left:6px" oninput="onDepthGoalPctInput()"> %</label>';
+  html += '<span id="depthRatioBreakdown" class="depth-ratio-brk" title="买/卖单侧占比及币安 ±1% 带宽内深度规模"></span>';
+  html += '</div>';
+  html += '<div id="depthSummaryCompare" class="depth-summary-compare"><span class="depth-meta-muted">刷新深度后显示配置 / 自主 / 币安三方深度对比与意图推测</span></div>';
   html += '<div class="depth-tabs-bar">';
-  html += '<button type="button" class="depth-tab active" data-depth-tab="compare" onclick="switchDepthTab(\'compare\')">柱状对比</button>';
-  html += '<button type="button" class="depth-tab" data-depth-tab="coverage" onclick="switchDepthTab(\'coverage\')">API / Binance 覆盖</button>';
+  html += '<button type="button" class="depth-tab active" data-depth-tab="coverage" onclick="switchDepthTab(\'coverage\')">API / Binance 覆盖</button>';
   html += '<button type="button" class="depth-tab" data-depth-tab="ourdepth" onclick="switchDepthTab(\'ourdepth\')">'+esc(MM_BRAND_OUR)+'/币安曲线</button>';
   html += '</div>';
   html += '<div class="depth-tab-body">';
-  html += '<div class="depth-tab-pane active" data-depth-pane="compare">';
-  html += '<div class="depth-compare">';
-  html += '<div class="depth-panel"><h5 title="'+escAttr(MM_BRAND_OUR+' 侧 depth API 返回的订单簿')+'">'+esc(MM_BRAND_OUR)+' depth</h5><div id="depthOurBars"></div></div>';
-  html += '<div class="depth-panel"><h5 title="Binance REST depth，每侧最多 '+BN_DEPTH_REST_LIMIT+' 档">Binance depth</h5><div id="depthBnBars"></div></div>';
-  html += '</div>';
-  html += '<div class="depth-meta-bar" id="depthBookMeta"><span class="depth-meta-muted">刷新深度后显示档位与最远价格偏离</span></div>';
-  html += '<div class="ratio-row" title="'+escAttr(MM_BRAND_OUR+' 相对币安在 ±1% 价格带宽内的 USDT 深度占比；买卖两侧取较小值作为参考。')+'">';
-  html += '<span>±1% 较小侧：<span class="ratio-val" id="depthRatioVal">—</span></span>';
-  html += '<label title="仅作用于「API/Binance 覆盖」选项卡内条形图上的竖线刻度，与下方深度目标占比无关。">目标线 <input type="range" id="depthTargetPct" min="10" max="100" value="30" oninput="document.getElementById(\'depthTargetLbl\').textContent=this.value+\'%\';refreshDepthCoverageFromUI()"> <span id="depthTargetLbl">30%</span></label>';
-  html += '</div>';
-  html += '<div class="ratio-row depth-goal-row">';
-  html += '<label title="'+escAttr(MM_BRAND_OUR+' 相对币安在 ±1% 带宽内累计 USDT 深度，买卖取较小值；与 Box 表各档「推 k」共用（0–100%）。')+'">深度目标 <input type="number" id="depthTargetGoalPct" min="0" max="100" step="1" value="30" style="width:56px;margin-left:6px" oninput="onDepthGoalPctInput()"> %</label>';
-  html += '<span id="depthRatioBreakdown" class="depth-ratio-brk" title="买/卖单侧占比及币安 ±1% 带宽内 USDT 规模"></span>';
-  html += '</div>';
-  html += '</div>';
-  html += '<div class="depth-tab-pane" data-depth-pane="coverage">';
+  html += '<div class="depth-tab-pane active" data-depth-pane="coverage">';
   html += '<div class="depth-coverage-hint"><span class="depth-cov-lbl">多档覆盖</span> <span class="depth-help-ico" title="各档为距中间价对称带宽内的累计 USDT 深度；主百分比=min(买侧占比,卖侧占比)；B/S 为 '+escAttr(MM_BRAND_OUR)+' 相对币安单侧占比。万1=0.01%，万5=0.05%，千1=0.1%…">ⓘ</span></div>';
   html += '<div id="depthCoverageRows" class="depth-coverage-list"></div></div>';
   html += '<div class="depth-tab-pane" data-depth-pane="ourdepth">';
@@ -1931,7 +2005,8 @@ function renderDetail() {
   html += '<button type="button" class="btn-box-icon-refresh" onclick="loadData()" title="刷新数据">🔄</button>';
   html += '</div>';
   html += '<div class="box-toolbar box-toolbar-compact">';
-  html += '<span class="box-toolbar-hint">固量：点击编辑或拖手柄缩放；k 列按深度目标%与币安对标算「推 k」，可调后点「应用」缩放本行固量。</span>';
+  html += '<span class="box-toolbar-hint">固量：点击编辑或拖手柄；k 按深度目标对标币安，推 k 取最近整档（可大可小）；意图标签显示深度充裕/不足。</span>';
+  html += '<button type="button" class="btn btn-ghost btn-sm" onclick="batchApplyBoxKNumberFloat(event)" title="对当前表各行：有有效推 k 且固量合法则按 k 缩放并提交（过小跳过）">批量应用 k→固量</button>';
   html += '</div>';
 
   var pricePrecUi = clampNumberPrecision(item.price_precision);
@@ -1939,7 +2014,7 @@ function renderDetail() {
 
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
-    html += '<th>方向</th><th>层</th><th>委笔数<br><span class="th-sub">deep 命中 / 配置</span></th><th>价格区间<br><span class="th-sub">真实波动价（精度'+esc(String(pricePrecUi))+'）</span></th><th>相对 Mid%</th><th>固量区间</th><th title="k = 深度目标(%) ÷ 本层价带内我方相对币安的深度占比；可调 k 后「应用」按比例缩放固量区间">k（对标深度）</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th></th>';
+    html += '<th>方向</th><th>层</th><th>委笔数<br><span class="th-sub">deep 命中 / 配置</span></th><th>价格区间<br><span class="th-sub">真实波动价（精度'+esc(String(pricePrecUi))+'）</span></th><th>相对 Mid%</th><th>固量区间</th><th title="k = 深度目标(%) ÷ 本层深度占比；可大可小，附带意图推测标签">k · 意图</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th></th>';
     html += '</tr></thead><tbody>';
     boxesOrdered.forEach(function(box) {
       var isSell = (box.direction==-1||box.direction=='-1');
@@ -1965,12 +2040,16 @@ function renderDetail() {
       }
       html += '</td>';
       html += '<td style="font-size:11px;color:var(--text2)">'+esc(pctTxt||'—')+'</td>';
-      html += '<td class="box-nf-cell"><div class="box-nf-row">';
+      html += '<td class="box-nf-cell"><div class="box-nf-stack">';
+      html += '<div class="box-nf-row">';
       html += '<button type="button" class="box-nf-drag" data-box-id="'+escAttr(String(box.box_id))+'" title="拖动：左缩右放（等比例）" aria-label="拖动调整固量">⠿</button>';
       html += '<span class="editable box-nf-val" data-raw="'+escAttr(String(box.number_float||''))+'" onclick="openBoxEdit('+box.box_id+',\'number_float\',this)">'+esc(box.number_float)+'</span>';
+      html += '</div>';
+      html += '<div class="box-nf-preview" data-box-id="'+escAttr(String(box.box_id))+'" title="按当前 k 与推 k 比例、经网格进位后的固量预览">按 k 固量：—</div>';
       html += '</div></td>';
       html += '<td class="box-k-cell"><div class="box-k-wrap">';
       html += '<div class="box-k-rec" data-box-id="'+escAttr(String(box.box_id))+'">—</div>';
+      html += '<div class="box-k-intent" data-box-id="'+escAttr(String(box.box_id))+'"></div>';
       html += '<div class="box-k-row2">';
       html += '<button type="button" class="btn-k-step" data-box-id="'+escAttr(String(box.box_id))+'" data-dir="down" title="减小 k">−</button>';
       html += '<input type="number" class="box-k-input" data-box-id="'+escAttr(String(box.box_id))+'" step="0.001" min="0.001" value="" title="调节 k：调大则「应用」时固量放大，调小则缩小" />';
@@ -2146,6 +2225,7 @@ function onDepthGoalPctInput() {
     if (isFinite(n)) sessionStorage.setItem(DEPTH_GOAL_STORAGE_KEY, String(Math.max(0, Math.min(100, n))));
   }
   updateBoxTierKColumns();
+  updateDepthSummaryCompare();
 }
 
 var _mmNfDrag = null;
@@ -2252,7 +2332,8 @@ function onBoxNfPointerUp(ev) {
   saveBoxNumberFloatRange(drag.boxId, merged, drag.backupRaw, drag.backupText, drag.span);
 }
 
-async function saveBoxNumberFloatRange(boxId, mergedVal, backupRaw, backupText, spanEl) {
+async function saveBoxNumberFloatRange(boxId, mergedVal, backupRaw, backupText, spanEl, opts) {
+  opts = opts || {};
   var fd = new FormData();
   fd.append('action', 'update_box_row');
   fd.append('box_id', boxId);
@@ -2260,13 +2341,20 @@ async function saveBoxNumberFloatRange(boxId, mergedVal, backupRaw, backupText, 
   try {
     var r = await fetch(getEffectiveMmApi(), { method: 'POST', body: fd }).then(function(res) { return res.json(); });
     if (!r.ok) throw new Error(r.error || 'fail');
-    toast('✅ 固量已更新');
+    if (!opts.silent) toast('✅ 固量已更新');
     spanEl.setAttribute('data-raw', mergedVal);
-    loadData();
+    var bxSv = getBoxById(parseInt(String(boxId), 10));
+    var it = bxSv ? getItem(bxSv.pid) : getItem(curPid);
+    var np = it && it.number_precision != null ? it.number_precision : 8;
+    var pr = parseNumericRange(String(mergedVal || '').trim());
+    if (pr) spanEl.textContent = formatQtyRangeAtPrecision(pr.lo, pr.hi, np);
+    else spanEl.textContent = String(mergedVal || '');
+    if (!opts.noReload) loadData();
   } catch (e) {
-    toast('❌ ' + (e.message || e));
+    if (!opts.silent) toast('❌ ' + (e.message || e));
     spanEl.textContent = backupText;
     spanEl.setAttribute('data-raw', backupRaw);
+    throw e;
   }
 }
 
@@ -2290,6 +2378,7 @@ function onBoxKInputPersist(ev) {
   try {
     sessionStorage.setItem(boxKStorageKey(bid), String(inp.value));
   } catch (e) {}
+  updateBoxKPreviewForBoxId(bid);
 }
 
 function onBoxKControlsClick(ev) {
@@ -2312,66 +2401,141 @@ function onBoxKControlsClick(ev) {
     try {
       sessionStorage.setItem(boxKStorageKey(bid), inp.value);
     } catch (e2) {}
+    updateBoxKPreviewForBoxId(bid);
     return;
   }
   var ap = t && t.closest ? t.closest('.btn-k-apply') : null;
   if (ap && detail.contains(ap)) {
     ev.preventDefault();
-    applyBoxKScaleToNumberFloat(ap.getAttribute('data-box-id'));
+    applyBoxKScaleToNumberFloat(ap.getAttribute('data-box-id'), {}).catch(function() {});
   }
 }
 
-function applyBoxKScaleToNumberFloat(boxIdStr) {
-  var boxId = parseInt(boxIdStr, 10);
-  if (!isFinite(boxId)) return;
-  var inp = document.querySelector('#detail .box-k-input[data-box-id="' + String(boxId).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"]');
-  var span = document.querySelector('#detail tr[data-box-id="' + String(boxId).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"] .box-nf-val');
-  if (!inp || !span) {
-    toast('未找到本行固量或 k 控件');
-    return;
-  }
+function updateBoxKPreviewForBoxId(boxIdStr) {
+  var inp = document.querySelector('#detail .box-k-input[data-box-id="' + String(boxIdStr) + '"]');
+  var prevEl = document.querySelector('#detail .box-nf-preview[data-box-id="' + String(boxIdStr) + '"]');
+  var span = document.querySelector('#detail tr[data-box-id="' + String(boxIdStr) + '"] .box-nf-val');
+  if (!inp || !prevEl || !span) return;
+  var bx = getBoxById(parseInt(boxIdStr, 10));
+  var st = bx ? getItem(bx.pid) : getItem(curPid);
+  var numPrec = st && st.number_precision != null ? st.number_precision : 8;
+  var pricePrec = st && st.price_precision != null ? st.price_precision : 8;
+  var raw = String(span.getAttribute('data-raw') || '').trim();
   var kRec = parseFloat(inp.getAttribute('data-k-rec'));
   var kUser = parseFloat(inp.value);
-  if (!isFinite(kRec) || kRec <= 0) {
-    toast('暂无有效「推 k」（请先刷新深度并保证本层价带可比对币安）');
-    return;
-  }
-  if (!isFinite(kUser) || kUser <= 0) {
-    toast('请填写大于 0 的 k');
-    return;
-  }
-  var raw = String(span.getAttribute('data-raw') || '').trim();
-  if (!raw || raw === '—') {
-    toast('请先设置本行固量区间（数字-数字）');
+  if (!raw || raw === '—' || !isFinite(kRec) || kRec <= 0 || !isFinite(kUser) || kUser <= 0) {
+    prevEl.textContent = '按 k 固量：—';
     return;
   }
   var rng = parseNumericRange(raw);
   if (!rng) {
-    toast('固量格式须为 数字-数字');
+    prevEl.textContent = '按 k 固量：—';
     return;
   }
   var factor = kUser / kRec;
-  if (!isFinite(factor) || factor <= 0) return;
+  if (!isFinite(factor) || factor <= 0) {
+    prevEl.textContent = '按 k 固量：—';
+    return;
+  }
+  var sn = snapNumberFloatLoHiToTenGrid(rng.lo * factor, rng.hi * factor, numPrec);
+  var merged = normalizeRangeFieldValue('number_float', formatQtyRangeAtPrecision(sn.lo, sn.hi, numPrec), pricePrec);
+  if (!merged) {
+    prevEl.textContent = '按 k 固量：—';
+    return;
+  }
+  var pr = parseNumericRange(merged);
+  prevEl.textContent = '按 k 固量：' + (pr ? formatQtyRangeAtPrecision(pr.lo, pr.hi, numPrec) : merged);
+}
+
+/**
+ * 按 k 缩放固量并提交。返回 ok | skip | fail；opts.batch 时批量末尾统一 loadData。
+ */
+async function applyBoxKScaleToNumberFloat(boxIdStr, opts) {
+  opts = opts || {};
+  var boxId = parseInt(boxIdStr, 10);
+  if (!isFinite(boxId)) return 'fail';
+  var inp = document.querySelector('#detail .box-k-input[data-box-id="' + String(boxId).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"]');
+  var span = document.querySelector('#detail tr[data-box-id="' + String(boxId).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"] .box-nf-val');
+  if (!inp || !span) {
+    if (!opts.quiet) toast('未找到本行固量或 k 控件');
+    return 'fail';
+  }
+  var kRec = parseFloat(inp.getAttribute('data-k-rec'));
+  var kUser = parseFloat(inp.value);
+  if (!isFinite(kRec) || kRec <= 0) {
+    if (!opts.quiet) toast('暂无有效「推 k」（请先刷新深度并保证本层价带可比对币安）');
+    return 'fail';
+  }
+  if (!isFinite(kUser) || kUser <= 0) {
+    if (!opts.quiet) toast('请填写大于 0 的 k');
+    return 'fail';
+  }
+  var raw = String(span.getAttribute('data-raw') || '').trim();
+  if (!raw || raw === '—') {
+    if (!opts.quiet) toast('请先设置本行固量区间（数字-数字）');
+    return 'fail';
+  }
+  var rng = parseNumericRange(raw);
+  if (!rng) {
+    if (!opts.quiet) toast('固量格式须为 数字-数字');
+    return 'fail';
+  }
+  var factor = kUser / kRec;
+  if (!isFinite(factor) || factor <= 0) return 'fail';
   var bx = getBoxById(boxId);
   var st = bx ? getItem(bx.pid) : getItem(curPid);
   var numPrec = st && st.number_precision != null ? st.number_precision : 8;
   var pricePrec = st && st.price_precision != null ? st.price_precision : 8;
-  var lo = roundToQtyPrecision(rng.lo * factor, numPrec);
-  var hi = roundToQtyPrecision(rng.hi * factor, numPrec);
-  if (lo > hi) {
-    var tmp = lo;
-    lo = hi;
-    hi = tmp;
-  }
-  var merged = normalizeRangeFieldValue('number_float', formatQtyRangeAtPrecision(lo, hi, numPrec), pricePrec);
+  var sn = snapNumberFloatLoHiToTenGrid(rng.lo * factor, rng.hi * factor, numPrec);
+  var merged = normalizeRangeFieldValue('number_float', formatQtyRangeAtPrecision(sn.lo, sn.hi, numPrec), pricePrec);
   var backupRaw = raw;
   var backupText = span.textContent;
   if (!merged || merged === backupRaw) {
-    toast('缩放后固量与当前相同');
+    if (!opts.quiet) toast('缩放后固量与当前相同');
+    return 'skip';
+  }
+  if (numberFloatMergeIsNegligible(backupRaw, merged, numPrec)) {
+    if (!opts.quiet) toast('变动过小，未提交');
+    return 'skip';
+  }
+  try {
+    await saveBoxNumberFloatRange(String(boxId), merged, backupRaw, backupText, span, {
+      noReload: !!opts.batch,
+      silent: !!opts.batch
+    });
+    return 'ok';
+  } catch (e) {
+    return 'fail';
+  }
+}
+
+async function batchApplyBoxKNumberFloat(ev) {
+  if (ev) ev.preventDefault();
+  var inputs = document.querySelectorAll('#detail .box-tbl tbody .box-k-input');
+  if (!inputs.length) {
+    toast('当前无 Box 表');
     return;
   }
-  saveBoxNumberFloatRange(String(boxId), merged, backupRaw, backupText, span);
+  var ok = 0;
+  var sk = 0;
+  var fl = 0;
+  for (var i = 0; i < inputs.length; i++) {
+    var id = inputs[i].getAttribute('data-box-id');
+    if (!id) continue;
+    try {
+      var st = await applyBoxKScaleToNumberFloat(id, { batch: true, quiet: true });
+      if (st === 'ok') ok++;
+      else if (st === 'skip') sk++;
+      else fl++;
+    } catch (e) {
+      fl++;
+    }
+  }
+  if (ok > 0) loadData();
+  else updateBoxTierKColumns();
+  toast('批量应用：成功 ' + ok + '，跳过(过小/无变化/缺数据) ' + sk + '，失败 ' + fl);
 }
+window.batchApplyBoxKNumberFloat = batchApplyBoxKNumberFloat;
 
 function updateBoxTierKColumns() {
   var goalEl = document.getElementById('depthTargetGoalPct');
@@ -2420,7 +2584,8 @@ function updateBoxTierKColumns() {
     if (!recEl || !inp) return;
 
     var rPct = null;
-    var kRec = null;
+    var kRaw = null;
+    var kRecSnap = null;
     if (bmid > 0 && benchMidStr && (ourB.length || ourA.length) && (bnB.length || bnA.length)) {
       var pair = boxRowDepthPair(box, benchMidStr, ourB, ourA, bnB, bnA, useBase);
       var bnU = pair.bnU;
@@ -2430,17 +2595,45 @@ function updateBoxTierKColumns() {
       }
     }
     if (rPct != null && isFinite(rPct) && rPct > 1e-6 && goal > 0) {
-      kRec = goal / rPct;
+      kRaw = goal / rPct;
+      kRecSnap = snapRecommendedKNearest(kRaw);
     }
 
-    if (kRec != null && isFinite(kRec) && kRec > 0) {
-      recEl.textContent = '推 k≈' + kRec.toFixed(3);
-      recEl.title = '本层绝对价带内 ' + MM_BRAND_OUR + '/币安 深度比≈' + rPct.toFixed(2) + '%；k = 深度目标 ' + goal + '% ÷ 该占比。';
+    var tr = document.querySelector('#detail tr[data-box-id="' + String(box.box_id) + '"]');
+    if (tr) {
+      tr.classList.remove('box-row-depth-warn');
+      if (rPct != null && isFinite(rPct) && isFinite(goal) && Math.abs(rPct - goal) > 10) {
+        tr.classList.add('box-row-depth-warn');
+      }
+    }
+
+    var intentEl = document.querySelector('#detail .box-k-intent[data-box-id="' + String(box.box_id) + '"]');
+
+    if (kRecSnap != null && isFinite(kRecSnap) && kRecSnap > 0) {
+      var kUp = snapRecommendedKCeil(kRaw);
+      var kDown = snapRecommendedKFloor(kRaw);
+      recEl.textContent = '推 k≈' + String(kRecSnap);
+      recEl.title = '原始 k≈' + (kRaw != null ? kRaw.toFixed(4) : '—')
+        + '（↑' + (kUp != null ? kUp : '—') + ' ↓' + (kDown != null ? kDown : '—') + '）'
+        + '；本层深度比≈' + (rPct != null ? rPct.toFixed(2) : '—')
+        + '% vs 目标 ' + goal + '%；|差|>10% 时整行浅红。';
+      var intent = depthKIntentLabel(rPct, goal);
+      if (intentEl) {
+        intentEl.textContent = intent.text;
+        intentEl.className = 'box-k-intent ' + intent.cls;
+        intentEl.setAttribute('data-box-id', String(box.box_id));
+      }
     } else {
       recEl.textContent = '推 k：—';
       recEl.title = '需刷新深度，且本层价带在盘口内有币安深度；或检查对标价与 price_float。';
+      if (intentEl) {
+        intentEl.textContent = '';
+        intentEl.className = 'box-k-intent';
+        intentEl.setAttribute('data-box-id', String(box.box_id));
+      }
     }
-    inp.setAttribute('data-k-rec', kRec != null && isFinite(kRec) ? String(kRec) : '');
+    inp.setAttribute('data-k-rec', kRecSnap != null && isFinite(kRecSnap) ? String(kRecSnap) : '');
+    inp.setAttribute('data-k-rec-raw', kRaw != null && isFinite(kRaw) ? String(kRaw) : '');
 
     var key = boxKStorageKey(String(box.box_id));
     var stored = null;
@@ -2450,12 +2643,118 @@ function updateBoxTierKColumns() {
     var parsedStore = stored != null && String(stored).trim() !== '' ? parseFloat(stored) : NaN;
     if (stored != null && String(stored).trim() !== '' && isFinite(parsedStore) && parsedStore > 0) {
       inp.value = String(Math.round(parsedStore * 1000) / 1000);
-    } else if (kRec != null && isFinite(kRec) && kRec > 0) {
-      inp.value = String(Math.round(kRec * 1000) / 1000);
+    } else if (kRecSnap != null && isFinite(kRecSnap) && kRecSnap > 0) {
+      inp.value = String(kRecSnap);
     } else {
       inp.value = '';
     }
+    updateBoxKPreviewForBoxId(String(box.box_id));
   });
+}
+
+function calcBoxConfiguredDepth(pid, bmid, useBase) {
+  var boxes = D.boxes[pid] || [];
+  var cfgBid = 0, cfgAsk = 0;
+  boxes.forEach(function(box) {
+    if (box.status != 1) return;
+    var rng = parseNumericRange(String(box.number_float || ''));
+    if (!rng) return;
+    var midQty = (rng.lo + rng.hi) / 2;
+    var trustNum = parseInt(box.trust_num, 10);
+    if (!isFinite(trustNum) || trustNum <= 0) trustNum = 1;
+    var total = midQty * trustNum;
+    if (!useBase && bmid > 0) total *= bmid;
+    if (box.direction == 1 || box.direction == '1') cfgBid += total;
+    else cfgAsk += total;
+  });
+  return { bid: cfgBid, ask: cfgAsk };
+}
+
+function estimateMarketIntent(bnBid, bnAsk, ourBid, ourAsk, goal, rMin) {
+  var labels = [];
+  if (bnBid > 0 && bnAsk > 0) {
+    var bnRatio = bnBid / bnAsk;
+    if (bnRatio > 1.4) labels.push({ text: '币安买盘偏厚·多方占优', cls: 'intent-bull' });
+    else if (bnRatio < 0.7) labels.push({ text: '币安卖盘偏厚·空方占优', cls: 'intent-bear' });
+    else labels.push({ text: '币安买卖均衡', cls: 'intent-neutral' });
+  }
+  if (ourBid > 0 && ourAsk > 0) {
+    var ourRatio = ourBid / ourAsk;
+    if (ourRatio > 1.5) labels.push({ text: '自主买盘偏重', cls: 'intent-our-bid' });
+    else if (ourRatio < 0.65) labels.push({ text: '自主卖盘偏重', cls: 'intent-our-ask' });
+  }
+  if (rMin != null && isFinite(rMin) && goal > 0) {
+    var cov = rMin / goal;
+    if (cov >= 1.5) labels.push({ text: '深度覆盖充裕', cls: 'intent-cov-ok' });
+    else if (cov >= 0.9) labels.push({ text: '深度覆盖达标', cls: 'intent-cov-ok' });
+    else if (cov >= 0.5) labels.push({ text: '深度覆盖偏低', cls: 'intent-cov-low' });
+    else labels.push({ text: '深度覆盖不足', cls: 'intent-cov-bad' });
+  }
+  return labels;
+}
+
+function updateDepthSummaryCompare() {
+  var el = document.getElementById('depthSummaryCompare');
+  if (!el) return;
+  var item = getItem(curPid);
+  if (!item) { el.innerHTML = '<span class="depth-meta-muted">—</span>'; return; }
+
+  var bmid = window._depthLastMid;
+  var useBase = depthCompareUseBaseQty(item.symbol);
+  var baseAsset = depthCompareBaseAssetFromSymbol(item.symbol);
+  var numPrec = item.number_precision != null ? item.number_precision : 8;
+  var unit = useBase ? baseAsset : 'USDT';
+  var fmtV = function(n) { return formatDepthBandVal(n, useBase, numPrec); };
+
+  var snap = window._lastDepthRatio;
+  var o1 = snap && snap.o1 ? snap.o1 : { bid: 0, ask: 0 };
+  var b1 = snap && snap.b1 ? snap.b1 : { bid: 0, ask: 0 };
+  var rMin = snap ? snap.rMin : null;
+
+  var cfg = calcBoxConfiguredDepth(item.pid, bmid || 0, useBase);
+
+  var goalEl = document.getElementById('depthTargetGoalPct');
+  var goal = goalEl ? parseFloat(goalEl.value) : 30;
+  if (!isFinite(goal)) goal = 30;
+
+  var h = '<table class="depth-summary-tbl"><thead><tr>';
+  h += '<th></th><th title="Box 配置的 number_float 中值 × 委笔数（仅计运行中的 Box）">配置深度</th>';
+  h += '<th title="自主 depth API 在 ±1% 带宽内的实际深度">自主深度</th>';
+  h += '<th title="Binance 在 ±1% 带宽内的实际深度">币安深度</th>';
+  h += '<th>自主/币安</th>';
+  h += '</tr></thead><tbody>';
+
+  var rBid = b1.bid > 0 ? (o1.bid / b1.bid * 100).toFixed(1) + '%' : '—';
+  var rAsk = b1.ask > 0 ? (o1.ask / b1.ask * 100).toFixed(1) + '%' : '—';
+
+  h += '<tr><td class="dir-buy">买盘</td>';
+  h += '<td>' + fmtV(cfg.bid) + '</td>';
+  h += '<td>' + fmtV(o1.bid) + '</td>';
+  h += '<td>' + fmtV(b1.bid) + '</td>';
+  h += '<td class="' + (b1.bid > 0 && o1.bid / b1.bid * 100 >= goal ? 'depth-meta-ok' : 'depth-meta-bad') + '">' + rBid + '</td>';
+  h += '</tr>';
+
+  h += '<tr><td class="dir-sell">卖盘</td>';
+  h += '<td>' + fmtV(cfg.ask) + '</td>';
+  h += '<td>' + fmtV(o1.ask) + '</td>';
+  h += '<td>' + fmtV(b1.ask) + '</td>';
+  h += '<td class="' + (b1.ask > 0 && o1.ask / b1.ask * 100 >= goal ? 'depth-meta-ok' : 'depth-meta-bad') + '">' + rAsk + '</td>';
+  h += '</tr>';
+
+  h += '</tbody></table>';
+  h += '<span class="depth-summary-unit">单位: ' + esc(unit) + '（±1% 带宽）</span>';
+
+  var intents = estimateMarketIntent(b1.bid, b1.ask, o1.bid, o1.ask, goal, rMin);
+  if (intents.length) {
+    h += '<div class="depth-intent-row">';
+    h += '<span class="depth-intent-label">意图推测</span>';
+    intents.forEach(function(it) {
+      h += '<span class="depth-intent-tag ' + it.cls + '">' + esc(it.text) + '</span>';
+    });
+    h += '</div>';
+  }
+
+  el.innerHTML = h;
 }
 
 async function refreshDepthNow() {
@@ -2477,8 +2776,6 @@ async function refreshDepthNow() {
     if (!(mid > 0) && _lastBnDepth && _lastBnDepth.bids && _lastBnDepth.bids.length && _lastBnDepth.asks && _lastBnDepth.asks.length) {
       mid = (parseFloat(_lastBnDepth.bids[0][0]) + parseFloat(_lastBnDepth.asks[0][0])) / 2;
     }
-    renderDepthBars('depthOurBars', our.bids, our.asks, 28);
-
     await tryBootstrapBnBook(bnSym);
 
     var bmid = mid;
@@ -2495,7 +2792,6 @@ async function refreshDepthNow() {
       if (!bmid && bnBids.length && bnAsks.length) {
         bmid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
       }
-      renderDepthBars('depthBnBars', bnBids, bnAsks, 28);
       o1 = calcBnDepth1Pct(our.bids, our.asks, bmid, useBaseDepth);
       b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid, useBaseDepth);
       rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
@@ -2516,7 +2812,6 @@ async function refreshDepthNow() {
         if (!bmid && bnBids.length && bnAsks.length) {
           bmid = (parseFloat(bnBids[0][0]) + parseFloat(bnAsks[0][0])) / 2;
         }
-        renderDepthBars('depthBnBars', bnBids, bnAsks, 28);
         o1 = calcBnDepth1Pct(our.bids, our.asks, bmid, useBaseDepth);
         b1 = calcBnDepth1Pct(bnBids, bnAsks, bmid, useBaseDepth);
         rBid = b1.bid > 0 ? o1.bid / b1.bid * 100 : null;
@@ -2529,8 +2824,6 @@ async function refreshDepthNow() {
             : '缺 ' + MM_BRAND_OUR + ' 或币安深度，无法计算';
         }
       } else {
-        var elBn = document.getElementById('depthBnBars');
-        if (elBn) elBn.innerHTML = '<div class="depth-legend">Binance 快照未就绪或请求失败（需先成功拉取 5000 档 REST，再由 WS 同步）</div>';
         if (rv) {
           rv.textContent = '—';
           rv.title = '币安本地簿未建立：检查 depth 代理或网络';
@@ -2572,6 +2865,7 @@ async function refreshDepthNow() {
     renderDepthCompareChart();
     updateDepthBookMetaBar(our.bids, our.asks, bnBids, bnAsks, bmid);
     updateBoxTierKColumns();
+    updateDepthSummaryCompare();
   } catch(e) {
     toast('深度加载失败: '+e.message);
     var meta = document.getElementById('depthBookMeta');
