@@ -2562,8 +2562,9 @@ function updateBoxKPreviewForBoxId(boxIdStr) {
   var pricePrec = st && st.price_precision != null ? st.price_precision : 8;
   var raw = String(span.getAttribute('data-raw') || '').trim();
   var kRec = parseFloat(inp.getAttribute('data-k-rec'));
+  if (!isFinite(kRec) || kRec <= 0) kRec = 1;
   var kUser = parseFloat(inp.value);
-  if (!raw || raw === '—' || !isFinite(kRec) || kRec <= 0 || !isFinite(kUser) || kUser <= 0) {
+  if (!raw || raw === '—' || !isFinite(kUser) || kUser <= 0) {
     prevEl.textContent = '按 k 固量：—';
     return;
   }
@@ -2601,11 +2602,8 @@ async function applyBoxKScaleToNumberFloat(boxIdStr, opts) {
     return 'fail';
   }
   var kRec = parseFloat(inp.getAttribute('data-k-rec'));
+  if (!isFinite(kRec) || kRec <= 0) kRec = 1;
   var kUser = parseFloat(inp.value);
-  if (!isFinite(kRec) || kRec <= 0) {
-    if (!opts.quiet) toast('暂无有效「推 k」（请先刷新深度并保证本层价带可比对币安）');
-    return 'fail';
-  }
   if (!isFinite(kUser) || kUser <= 0) {
     if (!opts.quiet) toast('请填写大于 0 的 k');
     return 'fail';
@@ -2761,9 +2759,13 @@ function updateBoxTierKColumns() {
     var intentEl = document.querySelector('#detail .box-k-intent[data-box-id="' + String(box.box_id) + '"]');
     if (intentEl) {
       if (rPct == null || !isFinite(rPct) || goal <= 0) {
-        intentEl.textContent = '';
+        intentEl.textContent = '无对比数据';
         intentEl.className = 'box-k-intent';
-        intentEl.title = '';
+        intentEl.title = '该层价带内币安无深度，无法计算占比（k 可直接当乘数用）';
+      } else if (rPct < 0.01) {
+        intentEl.textContent = '0% · 无自主深度';
+        intentEl.className = 'box-k-intent intent-critical';
+        intentEl.title = '自主侧在该层价带内深度为 0';
       } else {
         var xTgt = rPct / goal;
         var rFix = rPct.toFixed(0);
