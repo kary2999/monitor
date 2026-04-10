@@ -2,7 +2,7 @@
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
 // 界面版本号：执行 ./install-hooks.sh（会 git config --local core.hooksPath .githooks）后，每次 commit 自动 +1；勿仅用全局 ~/.git-hooks，否则本仓库 pre-commit 不跑、版本不变。
 // 亦可手工改 x.y.z 或运行 php tools/bump_mm_version.php
-define('MM_UI_VERSION', '1.5.6');
+define('MM_UI_VERSION', '1.5.7');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
@@ -140,6 +140,11 @@ html,body{
 .box-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:6px 10px 5px;border-bottom:1px solid var(--border2);background:linear-gradient(180deg,#f8fafc,var(--bg2))}
 .box-title-main{flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .box-title-label{font-size:10px;font-weight:800;color:var(--text);letter-spacing:.03em;text-transform:uppercase}
+.depth-poll-ctl{display:flex;align-items:center;gap:6px;margin-left:auto;flex-shrink:0}
+.depth-poll-status{font-size:10px;font-weight:700;min-width:56px}
+.sw-sm{width:30px;height:17px}
+.sw-sm .sl:before{width:13px;height:13px}
+.sw-sm input:checked+.sl:before{transform:translateX(13px)}
 .btn-box-icon-refresh{flex-shrink:0;border:1px solid var(--border);background:var(--bg3);border-radius:10px;padding:6px 10px;font-size:15px;line-height:1;cursor:pointer;color:var(--text);transition:.12s}
 .btn-box-icon-refresh:hover{background:var(--blue-bg);border-color:var(--blue)}
 .box-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 10px 5px;border-bottom:1px solid var(--border2);background:var(--bg2)}

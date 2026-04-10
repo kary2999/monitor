@@ -1194,11 +1194,13 @@ function renderDepthCoverageRows(mid, ourBids, ourAsks, bnBids, bnAsks) {
   DEPTH_COVERAGE_TIERS.forEach(function(tier, idx) {
     var o = bandFn(ourBids, ourAsks, mid, tier.frac);
     var b = bandFn(bnBids, bnAsks, mid, tier.frac);
-    var rB = b.bid > 0 ? o.bid / b.bid * 100 : null;
-    var rA = b.ask > 0 ? o.ask / b.ask * 100 : null;
-    var rMain = rB != null && rA != null ? Math.min(rB, rA) : (rB != null ? rB : rA);
-    var pctStr = rMain != null ? rMain.toFixed(1) + '%' : '—';
-    var bsStr = (rB != null && rA != null) ? 'B ' + rB.toFixed(1) + '% / S ' + rA.toFixed(1) + '%' : '—';
+    var hasBnBid = b.bid > 1e-12, hasBnAsk = b.ask > 1e-12;
+    var rB = hasBnBid ? o.bid / b.bid * 100 : (o.bid > 0 ? Infinity : 0);
+    var rA = hasBnAsk ? o.ask / b.ask * 100 : (o.ask > 0 ? Infinity : 0);
+    var rMain = Math.min(rB, rA);
+    var fmtR = function(v) { return isFinite(v) ? v.toFixed(1) + '%' : '∞'; };
+    var pctStr = isFinite(rMain) ? rMain.toFixed(1) + '%' : (rMain === Infinity ? '∞' : '0%');
+    var bsStr = 'B ' + fmtR(rB) + ' / S ' + fmtR(rA);
     var barW = rMain != null ? Math.min(100, Math.max(0, rMain)) : 0;
     var badges = tier.badges.map(function(bn) { return '<span class="cov-badge">' + esc(bn) + '</span>'; }).join('');
     html += '<div class="cov-row' + (idx === 0 ? ' cov-row-active' : '') + '">';
@@ -1871,7 +1873,7 @@ function updateDepthOverviewPanel() {
   if (bmid > 0 && (bnB.length || bnA.length)) {
     b1 = bandFn(bnB, bnA, bmid, 0.01);
     if (els.bnBuy) els.bnBuy.textContent = '买 ' + fmtV(b1.bid) + ' ' + unit;
-    if (els.bnSell) els.bnSell.textContent = '卖 ' + fmtV(b1.ask) + ' ' + unit;
+    if (els.bnSell) els.bnSell.textContent = '卖 ' + (b1.ask > 0 ? fmtV(b1.ask) : '0') + ' ' + unit;
   } else {
     if (els.bnBuy) els.bnBuy.textContent = '买 —';
     if (els.bnSell) els.bnSell.textContent = '卖 —';
@@ -1879,8 +1881,8 @@ function updateDepthOverviewPanel() {
 
   var tgtBid = b1.bid * goalFrac;
   var tgtAsk = b1.ask * goalFrac;
-  if (els.tgtBuy) els.tgtBuy.textContent = (tgtBid > 0) ? '买 ' + fmtV(tgtBid) + ' ' + unit : '买 —';
-  if (els.tgtSell) els.tgtSell.textContent = (tgtAsk > 0) ? '卖 ' + fmtV(tgtAsk) + ' ' + unit : '卖 —';
+  if (els.tgtBuy) els.tgtBuy.textContent = (bmid > 0) ? '买 ' + (tgtBid > 0 ? fmtV(tgtBid) : '0') + ' ' + unit : '买 —';
+  if (els.tgtSell) els.tgtSell.textContent = (bmid > 0) ? '卖 ' + (tgtAsk > 0 ? fmtV(tgtAsk) : '0') + ' ' + unit : '卖 —';
 
   if (els.tgtPct) {
     if (tgtBid > 0 || tgtAsk > 0) {
@@ -2022,6 +2024,13 @@ function renderDetail() {
   html += '<span class="box-title-label">📦 Box 配置层</span>';
   html += '<span class="box-count box-count-sell">Sell '+sellBoxes.length+'</span>';
   html += '<span class="box-count box-count-buy">Buy '+buyBoxes.length+'</span>';
+  html += '</div>';
+  html += '<div class="depth-poll-ctl">';
+  html += '<label class="sw sw-sm" title="深度轮询开关"><input type="checkbox" id="depthPollToggle" checked onchange="toggleDepthPoll(this.checked)"><span class="sl"></span></label>';
+  html += '<select id="depthPollInterval" class="k-step-select" onchange="onDepthPollIntervalChange()" title="轮询间隔">';
+  html += '<option value="10000" selected>10s</option><option value="30000">30s</option><option value="60000">60s</option>';
+  html += '</select>';
+  html += '<span class="depth-poll-status" id="depthPollStatus">轮询中</span>';
   html += '</div>';
   html += '<button type="button" class="btn-box-icon-refresh" onclick="loadData()" title="刷新数据">🔄</button>';
   html += '</div>';
@@ -2686,28 +2695,29 @@ function updateBoxTierKColumns() {
         intentEl.className = 'box-k-intent';
         intentEl.title = '';
       } else {
-        var diff = rPct - goal;
-        var ratio = goal > 0 ? rPct / goal : 0;
-        if (ratio < 0.35) {
-          intentEl.textContent = '⚠ 严重不足 ' + rPct.toFixed(0) + '%';
+        var xTgt = rPct / goal;
+        var rFix = rPct.toFixed(0);
+        var xFix = xTgt.toFixed(1);
+        if (xTgt < 0.3) {
+          intentEl.textContent = rFix + '% · ' + xFix + 'x 目标 ↑需补';
           intentEl.className = 'box-k-intent intent-critical';
-          intentEl.title = '当前深度占比 ' + rPct.toFixed(1) + '% 远低于目标 ' + goal + '%，建议大幅放大 k（推荐 k≈' + (kRecSnap || '—') + '）';
-        } else if (diff < -10) {
-          intentEl.textContent = '↑ 偏薄 ' + rPct.toFixed(0) + '%';
+          intentEl.title = '当前 ' + rPct.toFixed(1) + '%，目标 ' + goal + '%（' + xFix + '倍），差距较大';
+        } else if (xTgt < 0.8) {
+          intentEl.textContent = rFix + '% · ' + xFix + 'x 目标 ↑偏低';
           intentEl.className = 'box-k-intent intent-low';
-          intentEl.title = '当前 ' + rPct.toFixed(1) + '% < 目标 ' + goal + '%，建议适当放大 k';
-        } else if (diff <= 10) {
-          intentEl.textContent = '✓ 达标 ' + rPct.toFixed(0) + '%';
+          intentEl.title = '当前 ' + rPct.toFixed(1) + '%，目标 ' + goal + '%（' + xFix + '倍）';
+        } else if (xTgt <= 1.3) {
+          intentEl.textContent = rFix + '% · ≈目标 ✓';
           intentEl.className = 'box-k-intent intent-ok';
-          intentEl.title = '当前 ' + rPct.toFixed(1) + '% ≈ 目标 ' + goal + '%，深度充足';
-        } else if (ratio <= 2.5) {
-          intentEl.textContent = '↓ 偏厚 ' + rPct.toFixed(0) + '%';
+          intentEl.title = '当前 ' + rPct.toFixed(1) + '% ≈ 目标 ' + goal + '%';
+        } else if (xTgt <= 3) {
+          intentEl.textContent = rFix + '% · ' + xFix + 'x 目标';
           intentEl.className = 'box-k-intent intent-high';
-          intentEl.title = '当前 ' + rPct.toFixed(1) + '% > 目标 ' + goal + '%，可缩小 k 节约成本';
+          intentEl.title = '当前 ' + rPct.toFixed(1) + '%，目标 ' + goal + '%（' + xFix + '倍），可缩小 k';
         } else {
-          intentEl.textContent = '⚠ 过厚 ' + rPct.toFixed(0) + '%';
+          intentEl.textContent = rFix + '% · ' + xFix + 'x 目标';
           intentEl.className = 'box-k-intent intent-excess';
-          intentEl.title = '当前 ' + rPct.toFixed(1) + '% 远超目标 ' + goal + '%，建议大幅缩减 k';
+          intentEl.title = '当前 ' + rPct.toFixed(1) + '%，目标 ' + goal + '%（' + xFix + '倍），建议缩减 k';
         }
       }
     }
@@ -2893,6 +2903,75 @@ function initBinanceWs(symLower, bnSymUpper) {
   }
 }
 
+var DEPTH_POLL_INTERVAL_KEY = 'mmDepthPollInterval';
+var DEPTH_POLL_PAUSED_KEY = 'mmDepthPollPaused';
+var _depthPollMs = 10000;
+var _depthPollPaused = false;
+
+function getDepthPollMs() {
+  try {
+    var v = sessionStorage.getItem(DEPTH_POLL_INTERVAL_KEY);
+    if (v) { var n = parseInt(v, 10); if (n >= 5000) return n; }
+  } catch (e) {}
+  return 10000;
+}
+
+function isDepthPollPaused() {
+  try { return sessionStorage.getItem(DEPTH_POLL_PAUSED_KEY) === '1'; } catch (e) { return false; }
+}
+
+function restoreDepthPollControls() {
+  _depthPollMs = getDepthPollMs();
+  _depthPollPaused = isDepthPollPaused();
+  var selEl = document.getElementById('depthPollInterval');
+  if (selEl) {
+    for (var i = 0; i < selEl.options.length; i++) {
+      if (selEl.options[i].value === String(_depthPollMs)) { selEl.selectedIndex = i; break; }
+    }
+  }
+  var togEl = document.getElementById('depthPollToggle');
+  if (togEl) togEl.checked = !_depthPollPaused;
+  updateDepthPollStatusLabel();
+}
+
+function updateDepthPollStatusLabel() {
+  var el = document.getElementById('depthPollStatus');
+  if (!el) return;
+  if (_depthPollPaused) {
+    el.textContent = '已暂停';
+    el.style.color = 'var(--red)';
+  } else {
+    el.textContent = '轮询中 ' + (_depthPollMs / 1000) + 's';
+    el.style.color = 'var(--green)';
+  }
+}
+
+function toggleDepthPoll(on) {
+  _depthPollPaused = !on;
+  try { sessionStorage.setItem(DEPTH_POLL_PAUSED_KEY, _depthPollPaused ? '1' : '0'); } catch (e) {}
+  if (_depthPollPaused) {
+    if (depthPollTimer) { clearInterval(depthPollTimer); depthPollTimer = null; }
+  } else {
+    if (!depthPollTimer) depthPollTimer = setInterval(refreshDepthNow, _depthPollMs);
+    refreshDepthNow();
+  }
+  updateDepthPollStatusLabel();
+}
+window.toggleDepthPoll = toggleDepthPoll;
+
+function onDepthPollIntervalChange() {
+  var el = document.getElementById('depthPollInterval');
+  if (!el) return;
+  _depthPollMs = parseInt(el.value, 10) || 10000;
+  try { sessionStorage.setItem(DEPTH_POLL_INTERVAL_KEY, String(_depthPollMs)); } catch (e) {}
+  if (!_depthPollPaused && depthPollTimer) {
+    clearInterval(depthPollTimer);
+    depthPollTimer = setInterval(refreshDepthNow, _depthPollMs);
+  }
+  updateDepthPollStatusLabel();
+}
+window.onDepthPollIntervalChange = onDepthPollIntervalChange;
+
 function initDepthPanel(item, benchMid) {
   var pid = item.pid;
   var symKey = String(item.symbol || '').replace(/_/g, '').toUpperCase();
@@ -2906,8 +2985,11 @@ function initDepthPanel(item, benchMid) {
   } else if (!bnWs && symL) {
     initBinanceWs(symL, symKey);
   }
+  _depthPollMs = getDepthPollMs();
+  _depthPollPaused = isDepthPollPaused();
+  restoreDepthPollControls();
   refreshDepthNow();
-  if (!depthPollTimer) depthPollTimer = setInterval(refreshDepthNow, 10000);
+  if (!_depthPollPaused && !depthPollTimer) depthPollTimer = setInterval(refreshDepthNow, _depthPollMs);
 }
 
 /**
