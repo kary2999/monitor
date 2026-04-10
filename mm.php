@@ -2,7 +2,7 @@
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
 // 界面版本号：执行 ./install-hooks.sh（会 git config --local core.hooksPath .githooks）后，每次 commit 自动 +1；勿仅用全局 ~/.git-hooks，否则本仓库 pre-commit 不跑、版本不变。
 // 亦可手工改 x.y.z 或运行 php tools/bump_mm_version.php
-define('MM_UI_VERSION', '1.5.13');
+define('MM_UI_VERSION', '1.5.14');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
@@ -340,6 +340,12 @@ tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
 .box-tbl .box-depth-hit{display:inline-block;margin-left:6px;margin-top:2px;padding:1px 5px;border-radius:4px;font-size:8px;font-weight:800;color:var(--text2);background:var(--bg3);border:1px solid var(--border2);vertical-align:middle;white-space:nowrap}
 .box-tbl .box-depth-hit-warn{color:var(--red);background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.22)}
 .box-tbl .box-depth-hit-ok{color:var(--green);background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.18)}
+.box-depth-dist{min-width:100px;padding:3px 6px!important;vertical-align:middle}
+.depth-dist-wrap{position:relative;height:16px;background:var(--bg3);border-radius:3px;overflow:hidden}
+.depth-dist-bar{position:absolute;left:0;top:0;height:100%;border-radius:3px;opacity:.25;transition:width .3s}
+.depth-dist-lbl{position:relative;z-index:1;font-size:10px;font-weight:700;line-height:16px;padding:0 4px;white-space:nowrap}
+.depth-dist-cnt{display:block;font-size:9px;color:var(--text3);margin-top:1px;white-space:nowrap}
+.depth-dist-placeholder{color:var(--text3);font-size:10px}
 .ws-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--text3);margin-left:6px;vertical-align:middle}
 .ws-dot.on{background:var(--green);box-shadow:0 0 6px var(--green)}
 .ws-dot.err{background:var(--red)}

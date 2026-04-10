@@ -1862,6 +1862,71 @@ function updateBoxTableDepthHits() {
   });
 }
 
+function updateBoxDepthDistribution() {
+  var item = getItem(curPid);
+  var tb = document.querySelector('#detail .box-tbl tbody');
+  if (!item || !tb) return;
+  var ourB = window._depthLastOurBids || [];
+  var ourA = window._depthLastOurAsks || [];
+  var ep = getEpEntry(item.symbol_id);
+  var benchMidStr = ep ? pickBenchMidStr(ep, item.benchmark_exchange) : '';
+  var useBase = depthCompareUseBaseQty(item.symbol);
+  var numPrec = item.number_precision != null ? item.number_precision : 8;
+  var baseAsset = depthCompareBaseAssetFromSymbol(item.symbol);
+  var boxes = D.boxes[item.pid] || [];
+  var hasData = ourB.length > 0 || ourA.length > 0;
+
+  var allQty = [];
+  var boxStats = [];
+  boxes.forEach(function(box) {
+    var spread = realAbsoluteSpreadFromPriceFloat(box.price_float, benchMidStr);
+    if (!spread || !spread.loAbs || !spread.hiAbs || !hasData) {
+      boxStats.push(null);
+      return;
+    }
+    var side = (box.direction == 1 || box.direction == '1') ? 'bid' : 'ask';
+    var qty = qtyInRangeOnBookSide(ourB, ourA, spread.loAbs, spread.hiAbs, side);
+    var cnt = 0;
+    var rows = side === 'bid' ? ourB : ourA;
+    var lo = parseFloat(spread.loAbs), hi = parseFloat(spread.hiAbs);
+    var a = Math.min(lo, hi), b = Math.max(lo, hi);
+    for (var i = 0; i < rows.length; i++) {
+      var p = parseFloat(rows[i][0]);
+      if (p >= a && p <= b) cnt++;
+    }
+    allQty.push(qty);
+    boxStats.push({ qty: qty, cnt: cnt, side: side, lo: spread.loAbs, hi: spread.hiAbs });
+  });
+
+  var maxQty = 0;
+  for (var i = 0; i < allQty.length; i++) {
+    if (allQty[i] > maxQty) maxQty = allQty[i];
+  }
+
+  boxes.forEach(function(box, idx) {
+    var cell = tb.querySelector('.box-depth-dist[data-box-id="' + String(box.box_id) + '"]');
+    if (!cell) return;
+    var st = boxStats[idx];
+    if (!st) {
+      cell.innerHTML = '<span class="depth-dist-placeholder">—</span>';
+      cell.title = '';
+      return;
+    }
+    var barPct = maxQty > 0 ? Math.min(100, (st.qty / maxQty) * 100) : 0;
+    var qFmt = formatDepthBandVal(st.qty, true, numPrec);
+    var sideLab = st.side === 'bid' ? '买' : '卖';
+    var barColor = st.side === 'bid' ? 'var(--green)' : 'var(--red)';
+
+    var h = '<div class="depth-dist-wrap">';
+    h += '<div class="depth-dist-bar" style="width:'+barPct+'%;background:'+barColor+'"></div>';
+    h += '<span class="depth-dist-lbl">'+esc(qFmt)+' '+esc(baseAsset)+'</span>';
+    h += '</div>';
+    h += '<span class="depth-dist-cnt">'+st.cnt+' 笔</span>';
+    cell.innerHTML = h;
+    cell.title = sideLab + '侧 [' + st.lo + ' ~ ' + st.hi + '] 内：' + st.cnt + ' 笔，合计 ' + qFmt + ' ' + baseAsset;
+  });
+}
+
 /** 铺单 depth 接口常见 status 为数字 200 或字符串 "200"，严格 === 会导致整簿为空 */
 function depthListResponseOk(d) {
   if (!d || d.data == null) return false;
@@ -2120,7 +2185,7 @@ function renderDetail() {
 
   if (boxes.length) {
     html += '<div style="overflow-x:auto"><table class="box-tbl"><thead><tr>';
-    html += '<th>方向</th><th>层</th><th>委笔数<br><span class="th-sub">deep 命中 / 配置</span></th><th>价格区间<br><span class="th-sub">真实波动价（精度'+esc(String(pricePrecUi))+'）</span></th><th>相对 Mid%</th><th>固量区间</th><th title="k = 深度目标(%) ÷ 本层价带内我方相对币安的深度占比；可调 k 后「应用」按比例缩放固量区间">k（对标深度）</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th></th>';
+    html += '<th>方向</th><th>层</th><th>委笔数<br><span class="th-sub">deep 命中 / 配置</span></th><th>价格区间<br><span class="th-sub">真实波动价（精度'+esc(String(pricePrecUi))+'）</span></th><th>相对 Mid%</th><th title="该档位价格区间内的自主深度委托量（刷新深度后更新）">深度分布</th><th>固量区间</th><th title="k = 深度目标(%) ÷ 本层价带内我方相对币安的深度占比；可调 k 后「应用」按比例缩放固量区间">k（对标深度）</th><th>变笔数</th><th>变量区间</th><th>过期</th><th>开关</th><th></th>';
     html += '</tr></thead><tbody>';
     boxesOrdered.forEach(function(box) {
       var isSell = (box.direction==-1||box.direction=='-1');
@@ -2146,6 +2211,7 @@ function renderDetail() {
       }
       html += '</td>';
       html += '<td style="font-size:11px;color:var(--text2)">'+esc(pctTxt||'—')+'</td>';
+      html += '<td class="box-depth-dist" data-box-id="'+escAttr(String(box.box_id))+'"><span class="depth-dist-placeholder">—</span></td>';
       html += '<td class="box-nf-cell"><div class="box-nf-stack">';
       html += '<div class="box-nf-row">';
       html += '<button type="button" class="box-nf-drag" data-box-id="'+escAttr(String(box.box_id))+'" title="拖动：左缩右放（等比例）" aria-label="拖动调整固量">⠿</button>';
@@ -2881,7 +2947,10 @@ async function refreshDepthNow() {
     if (meta) meta.innerHTML = '<span class="depth-meta-muted">深度加载失败</span>';
   } finally {
     var itD = getItem(curPid);
-    if (itD && itD.pid == depthRefreshPid) updateBoxTableDepthHits();
+    if (itD && itD.pid == depthRefreshPid) {
+      updateBoxTableDepthHits();
+      updateBoxDepthDistribution();
+    }
   }
 }
 
