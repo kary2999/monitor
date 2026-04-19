@@ -2,7 +2,7 @@
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
 // 界面版本号：执行 ./install-hooks.sh（会 git config --local core.hooksPath .githooks）后，每次 commit 自动 +1；勿仅用全局 ~/.git-hooks，否则本仓库 pre-commit 不跑、版本不变。
 // 亦可手工改 x.y.z 或运行 php tools/bump_mm_version.php
-define('MM_UI_VERSION', '1.5.14');
+define('MM_UI_VERSION', '1.5.15');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();
@@ -340,6 +340,32 @@ tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
 .box-tbl .box-depth-hit{display:inline-block;margin-left:6px;margin-top:2px;padding:1px 5px;border-radius:4px;font-size:8px;font-weight:800;color:var(--text2);background:var(--bg3);border:1px solid var(--border2);vertical-align:middle;white-space:nowrap}
 .box-tbl .box-depth-hit-warn{color:var(--red);background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.22)}
 .box-tbl .box-depth-hit-ok{color:var(--green);background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.18)}
+.kapply-panel{max-width:880px;width:96vw}
+.kapply-body{max-height:65vh;overflow:auto;font-size:12px}
+.kapply-summary{display:flex;flex-wrap:wrap;gap:14px;padding:10px 12px;background:var(--bg3);border-radius:6px;margin-bottom:10px;font-size:12px}
+.kapply-summary b{font-variant-numeric:tabular-nums;font-weight:800}
+.kapply-summary .kapply-sm-item{display:flex;flex-direction:column;gap:2px;min-width:120px}
+.kapply-summary .kapply-sm-lbl{font-size:10px;color:var(--text3);font-weight:700;letter-spacing:.04em}
+.kapply-pred{padding:8px 12px;background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.18);border-radius:6px;margin-bottom:10px;font-size:12px;line-height:1.6}
+.kapply-pred .kp-row{display:flex;gap:14px;flex-wrap:wrap}
+.kapply-pred .kp-arrow{color:var(--text3);margin:0 4px}
+.kapply-pred .kp-good{color:var(--green);font-weight:800}
+.kapply-pred .kp-warn{color:var(--orange,#f59e0b);font-weight:800}
+.kapply-pred .kp-bad{color:var(--red);font-weight:800}
+.kapply-tbl{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}
+.kapply-tbl th,.kapply-tbl td{padding:5px 7px;border-bottom:1px solid var(--border2);text-align:right;white-space:nowrap}
+.kapply-tbl th{background:var(--bg3);color:var(--text2);font-weight:700;font-size:10px;text-align:right;position:sticky;top:0;z-index:1}
+.kapply-tbl td.ka-l{text-align:left}
+.kapply-tbl td.ka-buy{color:var(--green);font-weight:700}
+.kapply-tbl td.ka-sell{color:var(--red);font-weight:700}
+.kapply-tbl tr.ka-skip{opacity:.45}
+.kapply-tbl .ka-up{color:var(--green);font-weight:700}
+.kapply-tbl .ka-down{color:var(--red);font-weight:700}
+.kapply-tbl .ka-flat{color:var(--text3)}
+.kapply-singlecard{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;padding:10px 12px;background:var(--bg3);border-radius:6px;margin-bottom:10px;font-size:12px;line-height:1.5}
+.kapply-singlecard .ka-k{color:var(--text3);font-weight:700}
+.kapply-singlecard .ka-v{font-variant-numeric:tabular-nums;font-weight:700}
+.kapply-empty{padding:20px;text-align:center;color:var(--text3)}
 .box-depth-dist{min-width:100px;padding:3px 6px!important;vertical-align:middle}
 .depth-dist-wrap{position:relative;height:16px;background:var(--bg3);border-radius:3px;overflow:hidden}
 .depth-dist-bar{position:absolute;left:0;top:0;height:100%;border-radius:3px;opacity:.25;transition:width .3s}
@@ -456,6 +482,17 @@ tr.box-nf-row-active td{background:rgba(37,99,235,.07)!important}
     <div class="form-actions">
       <button type="button" class="btn btn-ghost" onclick="closeBoxForm()">取消</button>
       <button type="button" class="btn btn-primary" id="boxFormSave" onclick="saveBoxForm()">💾 保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="form-mask" id="kApplyMask" onclick="if(event.target===this)closeKApplyModal()">
+  <div class="form-panel kapply-panel" onclick="event.stopPropagation()">
+    <h3 id="kApplyTitle">应用 K 调整 · 预览</h3>
+    <div id="kApplyBody" class="kapply-body"></div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-ghost" onclick="closeKApplyModal()">取消</button>
+      <button type="button" class="btn btn-primary" id="kApplyConfirmBtn" onclick="confirmKApply()">✓ 确认应用</button>
     </div>
   </div>
 </div>

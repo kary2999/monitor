@@ -2613,7 +2613,7 @@ function onBoxKControlsClick(ev) {
   var ap = t && t.closest ? t.closest('.btn-k-apply') : null;
   if (ap && detail.contains(ap)) {
     ev.preventDefault();
-    applyBoxKScaleToNumberFloat(ap.getAttribute('data-box-id'), {}).catch(function() {});
+    previewBoxKApply(ap.getAttribute('data-box-id'));
   }
 }
 
@@ -2655,55 +2655,104 @@ function updateBoxKPreviewForBoxId(boxIdStr) {
 }
 
 /**
- * 按 k 缩放固量并提交。返回 ok | skip | fail；opts.batch 时批量末尾统一 loadData。
+ * 计算单行 K 缩放后的变更明细（不提交），返回：
+ *  { boxId, status:'ok'|'skip'|'fail', reason?, dir, dom, side, factor, kRec, kUser,
+ *    oldRaw, newMerged, oldLo, oldHi, newLo, newHi, oldAvg, newAvg,
+ *    deltaAvg, changePct, priceLo, priceHi, rPctNow, rPctNew, goal,
+ *    span (DOM ref), backupRaw, backupText }
  */
-async function applyBoxKScaleToNumberFloat(boxIdStr, opts) {
-  opts = opts || {};
+function computeBoxKChangePlan(boxIdStr) {
   var boxId = parseInt(boxIdStr, 10);
-  if (!isFinite(boxId)) return 'fail';
-  var inp = document.querySelector('#detail .box-k-input[data-box-id="' + String(boxId).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"]');
-  var span = document.querySelector('#detail tr[data-box-id="' + String(boxId).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"] .box-nf-val');
-  if (!inp || !span) {
-    if (!opts.quiet) toast('未找到本行固量或 k 控件');
-    return 'fail';
-  }
+  var bx = getBoxById(boxId);
+  if (!isFinite(boxId) || !bx) return { boxId: boxId, status: 'fail', reason: '未找到 box' };
+  var inp = document.querySelector('#detail .box-k-input[data-box-id="' + String(boxId) + '"]');
+  var span = document.querySelector('#detail tr[data-box-id="' + String(boxId) + '"] .box-nf-val');
+  if (!inp || !span) return { boxId: boxId, status: 'fail', reason: '未找到控件' };
+
   var kRec = parseFloat(inp.getAttribute('data-k-rec'));
   if (!isFinite(kRec) || kRec <= 0) kRec = 1;
   var kUser = parseFloat(inp.value);
-  if (!isFinite(kUser) || kUser <= 0) {
-    if (!opts.quiet) toast('请填写大于 0 的 k');
-    return 'fail';
-  }
+  if (!isFinite(kUser) || kUser <= 0) return { boxId: boxId, status: 'fail', reason: 'k 非法' };
+
   var raw = String(span.getAttribute('data-raw') || '').trim();
-  if (!raw || raw === '—') {
-    if (!opts.quiet) toast('请先设置本行固量区间（数字-数字）');
-    return 'fail';
-  }
+  if (!raw || raw === '—') return { boxId: boxId, status: 'fail', reason: '固量为空' };
   var rng = parseNumericRange(raw);
-  if (!rng) {
-    if (!opts.quiet) toast('固量格式须为 数字-数字');
-    return 'fail';
-  }
+  if (!rng) return { boxId: boxId, status: 'fail', reason: '固量格式错' };
+
   var factor = kUser / kRec;
-  if (!isFinite(factor) || factor <= 0) return 'fail';
-  var bx = getBoxById(boxId);
-  var st = bx ? getItem(bx.pid) : getItem(curPid);
+  if (!isFinite(factor) || factor <= 0) return { boxId: boxId, status: 'fail', reason: 'factor 非法' };
+
+  var st = getItem(bx.pid) || getItem(curPid);
   var numPrec = st && st.number_precision != null ? st.number_precision : 8;
   var pricePrec = st && st.price_precision != null ? st.price_precision : 8;
+
   var sn = snapNumberFloatLoHiToTenGrid(rng.lo * factor, rng.hi * factor, numPrec);
   var merged = normalizeRangeFieldValue('number_float', formatQtyRangeAtPrecision(sn.lo, sn.hi, numPrec), pricePrec);
-  var backupRaw = raw;
-  var backupText = span.textContent;
-  if (!merged || merged === backupRaw) {
-    if (!opts.quiet) toast('缩放后固量与当前相同');
-    return 'skip';
+  if (!merged || merged === raw) return { boxId: boxId, status: 'skip', reason: '无变化' };
+  if (numberFloatMergeIsNegligible(raw, merged, numPrec)) return { boxId: boxId, status: 'skip', reason: '变动过小' };
+
+  var newRng = parseNumericRange(merged);
+  if (!newRng) return { boxId: boxId, status: 'fail', reason: '解析新固量失败' };
+
+  var oldAvg = (rng.lo + rng.hi) / 2;
+  var newAvg = (newRng.lo + newRng.hi) / 2;
+  var deltaAvg = newAvg - oldAvg;
+  var changePct = oldAvg > 0 ? (deltaAvg / oldAvg) * 100 : null;
+
+  var ep = getEpEntry(st.symbol_id);
+  var benchMidStr = ep ? pickBenchMidStr(ep, st.benchmark_exchange) : '';
+  var spread = realAbsoluteSpreadFromPriceFloat(bx.price_float, benchMidStr);
+  var priceLo = spread ? spread.loAbs : '';
+  var priceHi = spread ? spread.hiAbs : '';
+
+  var goalEl = document.getElementById('depthTargetGoalPct');
+  var goal = goalEl ? parseFloat(goalEl.value) : 30;
+  if (!isFinite(goal)) goal = 30;
+
+  var rPctNow = null, rPctNew = null;
+  if (window._depthLastMid > 0 && benchMidStr && spread) {
+    var useBase = depthCompareUseBaseQty(st.symbol);
+    var ourB = window._depthLastOurBids || [];
+    var ourA = window._depthLastOurAsks || [];
+    var bnB = window._depthLastBnBids || [];
+    var bnA = window._depthLastBnAsks || [];
+    var pair = boxRowDepthPair(bx, benchMidStr, ourB, ourA, bnB, bnA, useBase);
+    if (pair && pair.bnU != null && pair.bnU > 1e-12 && pair.ourU != null) {
+      rPctNow = (pair.ourU / pair.bnU) * 100;
+      var avgRatio = oldAvg > 0 ? newAvg / oldAvg : factor;
+      rPctNew = rPctNow * avgRatio;
+    }
   }
-  if (numberFloatMergeIsNegligible(backupRaw, merged, numPrec)) {
-    if (!opts.quiet) toast('变动过小，未提交');
-    return 'skip';
-  }
+
+  return {
+    boxId: boxId,
+    status: 'ok',
+    dir: (bx.direction == 1 || bx.direction == '1') ? 'Buy' : 'Sell',
+    side: (bx.direction == 1 || bx.direction == '1') ? 'bid' : 'ask',
+    dom: bx.dom,
+    factor: factor,
+    kRec: kRec,
+    kUser: kUser,
+    oldRaw: raw,
+    newMerged: merged,
+    oldLo: rng.lo, oldHi: rng.hi, oldAvg: oldAvg,
+    newLo: newRng.lo, newHi: newRng.hi, newAvg: newAvg,
+    deltaAvg: deltaAvg,
+    changePct: changePct,
+    priceLo: priceLo, priceHi: priceHi,
+    rPctNow: rPctNow, rPctNew: rPctNew, goal: goal,
+    span: span,
+    backupRaw: raw,
+    backupText: span.textContent,
+    numPrec: numPrec
+  };
+}
+
+async function executeBoxKChangePlan(plan, opts) {
+  opts = opts || {};
+  if (!plan || plan.status !== 'ok') return plan ? plan.status : 'fail';
   try {
-    await saveBoxNumberFloatRange(String(boxId), merged, backupRaw, backupText, span, {
+    await saveBoxNumberFloatRange(String(plan.boxId), plan.newMerged, plan.backupRaw, plan.backupText, plan.span, {
       noReload: !!opts.batch,
       silent: !!opts.batch
     });
@@ -2713,32 +2762,259 @@ async function applyBoxKScaleToNumberFloat(boxIdStr, opts) {
   }
 }
 
-async function batchApplyBoxKNumberFloat(ev) {
-  if (ev) ev.preventDefault();
-  var inputs = document.querySelectorAll('#detail .box-tbl tbody .box-k-input');
-  if (!inputs.length) {
-    toast('当前无 Box 表');
+/** 兼容旧调用：直接执行（无预览），仅供内部调用 */
+async function applyBoxKScaleToNumberFloat(boxIdStr, opts) {
+  opts = opts || {};
+  var plan = computeBoxKChangePlan(boxIdStr);
+  if (!plan || plan.status !== 'ok') {
+    if (!opts.quiet && plan && plan.reason) toast('跳过: ' + plan.reason);
+    return plan ? plan.status : 'fail';
+  }
+  return executeBoxKChangePlan(plan, opts);
+}
+
+/** ========== K 应用预览弹窗 ========== */
+var _kApplyPending = null;
+
+function fmtBaseQty(n, prec) {
+  if (!isFinite(n)) return '—';
+  var p = prec != null ? prec : 8;
+  var abs = Math.abs(n);
+  if (abs >= 1e6) return (n / 1e6).toFixed(3) + 'M';
+  if (abs >= 1e3) return (n / 1e3).toFixed(3) + 'K';
+  if (abs >= 1) return n.toFixed(Math.min(p, 4));
+  return n.toFixed(Math.min(p, 6));
+}
+
+function fmtPctSign(v) {
+  if (!isFinite(v)) return '—';
+  var s = v >= 0 ? '+' : '';
+  return s + v.toFixed(1) + '%';
+}
+
+function classifyChangePct(v) {
+  if (!isFinite(v)) return 'ka-flat';
+  if (Math.abs(v) < 0.5) return 'ka-flat';
+  return v > 0 ? 'ka-up' : 'ka-down';
+}
+
+function classifyRPctVsGoal(rPct, goal) {
+  if (!isFinite(rPct) || !isFinite(goal) || goal <= 0) return 'kp-warn';
+  var x = rPct / goal;
+  if (x >= 0.8 && x <= 1.3) return 'kp-good';
+  if (x >= 0.5 && x <= 2) return 'kp-warn';
+  return 'kp-bad';
+}
+
+function openKApplyModal(html, mode) {
+  var body = document.getElementById('kApplyBody');
+  var title = document.getElementById('kApplyTitle');
+  var mask = document.getElementById('kApplyMask');
+  if (!body || !mask) return;
+  if (title) title.textContent = mode === 'batch' ? '批量应用 K → 固量 · 预览' : '应用 K → 固量 · 预览';
+  body.innerHTML = html;
+  mask.classList.add('open');
+}
+
+function closeKApplyModal() {
+  var mask = document.getElementById('kApplyMask');
+  if (mask) mask.classList.remove('open');
+  _kApplyPending = null;
+}
+window.closeKApplyModal = closeKApplyModal;
+
+function previewBoxKApply(boxIdStr) {
+  var plan = computeBoxKChangePlan(boxIdStr);
+  if (!plan || plan.status === 'fail') {
+    toast('无法预览：' + (plan && plan.reason ? plan.reason : '未知错误'));
     return;
   }
-  var ok = 0;
-  var sk = 0;
-  var fl = 0;
+  if (plan.status === 'skip') {
+    toast('跳过：' + (plan.reason || '无变化'));
+    return;
+  }
+  var item = getItem(curPid) || {};
+  var baseAsset = depthCompareBaseAssetFromSymbol(item.symbol || '');
+  var pricePrec = item.price_precision != null ? item.price_precision : 4;
+
+  var deltaCls = classifyChangePct(plan.changePct);
+  var deltaSign = plan.deltaAvg >= 0 ? '+' : '';
+  var rNowCls = classifyRPctVsGoal(plan.rPctNow, plan.goal);
+  var rNewCls = classifyRPctVsGoal(plan.rPctNew, plan.goal);
+
+  var h = '<div class="kapply-singlecard">';
+  h += '<div class="ka-k">方向 / 层</div><div class="ka-v"><span class="' + (plan.dir === 'Buy' ? 'ka-buy' : 'ka-sell') + '">' + plan.dir + '</span> · 第 ' + esc(String(plan.dom)) + ' 层</div>';
+  if (plan.priceLo && plan.priceHi) {
+    h += '<div class="ka-k">价格区间</div><div class="ka-v">' + esc(trimDecStrFixed(String(plan.priceLo), pricePrec)) + ' ~ ' + esc(trimDecStrFixed(String(plan.priceHi), pricePrec)) + '</div>';
+  }
+  h += '<div class="ka-k">k 值</div><div class="ka-v">推荐 ' + (isFinite(plan.kRec) ? plan.kRec.toFixed(3) : '1.000') + '  →  使用 <b>' + plan.kUser.toFixed(3) + '</b>  (factor ' + plan.factor.toFixed(3) + ')</div>';
+  h += '<div class="ka-k">原固量</div><div class="ka-v">' + esc(plan.oldRaw) + '  (avg ' + fmtBaseQty(plan.oldAvg, plan.numPrec) + ')</div>';
+  h += '<div class="ka-k">新固量</div><div class="ka-v"><b>' + esc(plan.newMerged) + '</b>  (avg ' + fmtBaseQty(plan.newAvg, plan.numPrec) + ')</div>';
+  h += '<div class="ka-k">单笔均量变化</div><div class="ka-v"><span class="' + deltaCls + '">' + deltaSign + fmtBaseQty(plan.deltaAvg, plan.numPrec) + ' ' + esc(baseAsset) + '  (' + fmtPctSign(plan.changePct) + ')</span></div>';
+  h += '</div>';
+
+  if (plan.rPctNow != null && isFinite(plan.rPctNow)) {
+    h += '<div class="kapply-pred">';
+    h += '<div class="kp-row"><span>本层深度占比预测：</span>';
+    h += '<span class="' + rNowCls + '">' + plan.rPctNow.toFixed(1) + '%</span>';
+    h += '<span class="kp-arrow">→</span>';
+    h += '<span class="' + rNewCls + '">' + (plan.rPctNew != null ? plan.rPctNew.toFixed(1) + '%' : '—') + '</span>';
+    h += '<span style="color:var(--text3)">（目标 ' + plan.goal + '%）</span></div>';
+    h += '<div style="font-size:10px;color:var(--text3);margin-top:4px">注：基于本层固量与币安当前深度的线性外推；实际成交后档位可能略有差异。</div>';
+    h += '</div>';
+  } else {
+    h += '<div class="kapply-pred"><span style="color:var(--text3)">本层价带内币安无深度，无法预测占比；K 直接当乘数应用。</span></div>';
+  }
+
+  _kApplyPending = { mode: 'single', plans: [plan] };
+  openKApplyModal(h, 'single');
+}
+window.previewBoxKApply = previewBoxKApply;
+
+function previewBatchBoxKApply(ev) {
+  if (ev) ev.preventDefault();
+  var inputs = document.querySelectorAll('#detail .box-tbl tbody .box-k-input');
+  if (!inputs.length) { toast('当前无 Box 表'); return; }
+
+  var item = getItem(curPid) || {};
+  var baseAsset = depthCompareBaseAssetFromSymbol(item.symbol || '');
+  var pricePrec = item.price_precision != null ? item.price_precision : 4;
+
+  var plans = [];
   for (var i = 0; i < inputs.length; i++) {
     var id = inputs[i].getAttribute('data-box-id');
     if (!id) continue;
-    try {
-      var st = await applyBoxKScaleToNumberFloat(id, { batch: true, quiet: true });
-      if (st === 'ok') ok++;
-      else if (st === 'skip') sk++;
-      else fl++;
-    } catch (e) {
-      fl++;
+    plans.push(computeBoxKChangePlan(id));
+  }
+  var okPlans = plans.filter(function(p) { return p && p.status === 'ok'; });
+  var skipPlans = plans.filter(function(p) { return p && p.status === 'skip'; });
+  var failPlans = plans.filter(function(p) { return p && p.status === 'fail'; });
+
+  if (!okPlans.length) {
+    toast('无可应用变更（' + skipPlans.length + ' 跳过 / ' + failPlans.length + ' 失败）');
+    return;
+  }
+
+  var totalDeltaBuy = 0, totalDeltaSell = 0;
+  okPlans.forEach(function(p) {
+    if (p.side === 'bid') totalDeltaBuy += p.deltaAvg;
+    else totalDeltaSell += p.deltaAvg;
+  });
+
+  var goal = okPlans[0].goal;
+  var sumOldAxonBid = 0, sumOldAxonAsk = 0, sumNewAxonBid = 0, sumNewAxonAsk = 0;
+  var sumBnBid = 0, sumBnAsk = 0;
+  var bandValid = false;
+  if (window._depthLastMid > 0) {
+    var ourB = window._depthLastOurBids || [];
+    var ourA = window._depthLastOurAsks || [];
+    var bnB = window._depthLastBnBids || [];
+    var bnA = window._depthLastBnAsks || [];
+    var bandFn = pickDepthBandFn(true);
+    var bandFrac = getDepthBandFrac();
+    var oNow = bandFn(ourB, ourA, window._depthLastMid, bandFrac);
+    var bNow = bandFn(bnB, bnA, window._depthLastMid, bandFrac);
+    sumOldAxonBid = oNow.bid; sumOldAxonAsk = oNow.ask;
+    sumBnBid = bNow.bid; sumBnAsk = bNow.ask;
+    sumNewAxonBid = sumOldAxonBid + totalDeltaBuy;
+    sumNewAxonAsk = sumOldAxonAsk + totalDeltaSell;
+    bandValid = (sumBnBid > 0 || sumBnAsk > 0);
+  }
+
+  var h = '<div class="kapply-summary">';
+  h += '<div class="kapply-sm-item"><span class="kapply-sm-lbl">变更行</span><b>' + okPlans.length + '</b> 行</div>';
+  h += '<div class="kapply-sm-item"><span class="kapply-sm-lbl">跳过</span><b>' + skipPlans.length + '</b> 行</div>';
+  h += '<div class="kapply-sm-item"><span class="kapply-sm-lbl">失败</span><b>' + failPlans.length + '</b> 行</div>';
+  h += '<div class="kapply-sm-item"><span class="kapply-sm-lbl">买侧均量变化</span><span class="' + classifyChangePct(totalDeltaBuy) + '">' + (totalDeltaBuy >= 0 ? '+' : '') + fmtBaseQty(totalDeltaBuy) + ' ' + esc(baseAsset) + '</span></div>';
+  h += '<div class="kapply-sm-item"><span class="kapply-sm-lbl">卖侧均量变化</span><span class="' + classifyChangePct(totalDeltaSell) + '">' + (totalDeltaSell >= 0 ? '+' : '') + fmtBaseQty(totalDeltaSell) + ' ' + esc(baseAsset) + '</span></div>';
+  h += '</div>';
+
+  if (bandValid) {
+    var bandLbl = getDepthBandLabel(getDepthBandFrac());
+    var rBidNow = sumBnBid > 0 ? sumOldAxonBid / sumBnBid * 100 : null;
+    var rBidNew = sumBnBid > 0 ? sumNewAxonBid / sumBnBid * 100 : null;
+    var rAskNow = sumBnAsk > 0 ? sumOldAxonAsk / sumBnAsk * 100 : null;
+    var rAskNew = sumBnAsk > 0 ? sumNewAxonAsk / sumBnAsk * 100 : null;
+    h += '<div class="kapply-pred">';
+    h += '<div class="kp-row"><b>±' + bandLbl + ' 占比预测</b>（线性外推，基于当前币安深度）</div>';
+    h += '<div class="kp-row" style="margin-top:4px">';
+    h += '<span>买侧：<span class="' + classifyRPctVsGoal(rBidNow, goal) + '">' + (rBidNow != null ? rBidNow.toFixed(1) + '%' : '—') + '</span><span class="kp-arrow">→</span><span class="' + classifyRPctVsGoal(rBidNew, goal) + '">' + (rBidNew != null ? rBidNew.toFixed(1) + '%' : '—') + '</span></span>';
+    h += '<span style="margin-left:18px">卖侧：<span class="' + classifyRPctVsGoal(rAskNow, goal) + '">' + (rAskNow != null ? rAskNow.toFixed(1) + '%' : '—') + '</span><span class="kp-arrow">→</span><span class="' + classifyRPctVsGoal(rAskNew, goal) + '">' + (rAskNew != null ? rAskNew.toFixed(1) + '%' : '—') + '</span></span>';
+    h += '<span style="margin-left:18px;color:var(--text3)">目标 ' + goal + '%</span>';
+    h += '</div></div>';
+  }
+
+  h += '<table class="kapply-tbl"><thead><tr>';
+  h += '<th class="ka-l">方向</th><th>层</th><th class="ka-l">价格区间</th><th>k</th>';
+  h += '<th class="ka-l">原固量</th><th class="ka-l">新固量</th><th>Δ均量(' + esc(baseAsset) + ')</th><th>变化</th><th>本层占比 →</th>';
+  h += '</tr></thead><tbody>';
+  okPlans.forEach(function(p) {
+    h += '<tr>';
+    h += '<td class="ka-l ' + (p.dir === 'Buy' ? 'ka-buy' : 'ka-sell') + '">' + p.dir + '</td>';
+    h += '<td>' + esc(String(p.dom)) + '</td>';
+    h += '<td class="ka-l" style="font-size:10px">' + (p.priceLo && p.priceHi ? esc(trimDecStrFixed(String(p.priceLo), pricePrec)) + ' ~ ' + esc(trimDecStrFixed(String(p.priceHi), pricePrec)) : '—') + '</td>';
+    h += '<td>' + p.kUser.toFixed(2) + '</td>';
+    h += '<td class="ka-l">' + esc(p.oldRaw) + '</td>';
+    h += '<td class="ka-l"><b>' + esc(p.newMerged) + '</b></td>';
+    h += '<td class="' + classifyChangePct(p.changePct) + '">' + (p.deltaAvg >= 0 ? '+' : '') + fmtBaseQty(p.deltaAvg, p.numPrec) + '</td>';
+    h += '<td class="' + classifyChangePct(p.changePct) + '">' + fmtPctSign(p.changePct) + '</td>';
+    if (p.rPctNow != null) {
+      h += '<td>' + p.rPctNow.toFixed(1) + '% → <span class="' + classifyRPctVsGoal(p.rPctNew, p.goal) + '">' + (p.rPctNew != null ? p.rPctNew.toFixed(1) + '%' : '—') + '</span></td>';
+    } else {
+      h += '<td style="color:var(--text3)">—</td>';
+    }
+    h += '</tr>';
+  });
+  if (skipPlans.length) {
+    skipPlans.slice(0, 5).forEach(function(p) {
+      var bx = getBoxById(p.boxId);
+      var dirLab = bx && (bx.direction == 1 || bx.direction == '1') ? 'Buy' : 'Sell';
+      h += '<tr class="ka-skip"><td class="ka-l">' + dirLab + '</td><td>' + (bx ? bx.dom : '—') + '</td><td class="ka-l" colspan="7" style="color:var(--text3)">跳过：' + esc(p.reason || '') + '</td></tr>';
+    });
+    if (skipPlans.length > 5) {
+      h += '<tr class="ka-skip"><td colspan="9" style="text-align:center;color:var(--text3)">…还有 ' + (skipPlans.length - 5) + ' 行跳过</td></tr>';
     }
   }
-  if (ok > 0) loadData();
-  else updateBoxTierKColumns();
-  toast('批量应用：成功 ' + ok + '，跳过(过小/无变化/缺数据) ' + sk + '，失败 ' + fl);
+  h += '</tbody></table>';
+
+  _kApplyPending = { mode: 'batch', plans: okPlans };
+  openKApplyModal(h, 'batch');
 }
+window.previewBatchBoxKApply = previewBatchBoxKApply;
+
+async function confirmKApply() {
+  var pending = _kApplyPending;
+  if (!pending || !pending.plans || !pending.plans.length) {
+    closeKApplyModal();
+    return;
+  }
+  var btn = document.getElementById('kApplyConfirmBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '应用中…'; }
+
+  var ok = 0, fl = 0;
+  if (pending.mode === 'single') {
+    var st = await executeBoxKChangePlan(pending.plans[0], {});
+    if (st === 'ok') ok++; else fl++;
+  } else {
+    for (var i = 0; i < pending.plans.length; i++) {
+      try {
+        var s = await executeBoxKChangePlan(pending.plans[i], { batch: true });
+        if (s === 'ok') ok++; else fl++;
+      } catch (e) { fl++; }
+    }
+    if (ok > 0) loadData();
+  }
+
+  closeKApplyModal();
+  if (btn) { btn.disabled = false; btn.textContent = '✓ 确认应用'; }
+  toast(pending.mode === 'batch'
+    ? ('批量应用：成功 ' + ok + (fl ? '，失败 ' + fl : ''))
+    : (ok ? '✓ 已应用' : '应用失败'));
+}
+window.confirmKApply = confirmKApply;
+
+/** 兼容旧函数名（按钮 onclick 仍用 batchApplyBoxKNumberFloat） */
+function batchApplyBoxKNumberFloat(ev) { return previewBatchBoxKApply(ev); }
 window.batchApplyBoxKNumberFloat = batchApplyBoxKNumberFloat;
 
 function updateBoxTierKColumns() {
