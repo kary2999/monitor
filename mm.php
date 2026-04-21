@@ -2,7 +2,7 @@
 /** 现货深度铺单配置 — 页面壳；JSON 接口 mm_api.php；前端逻辑 mm_app.js */
 // 界面版本号：执行 ./install-hooks.sh（会 git config --local core.hooksPath .githooks）后，每次 commit 自动 +1；勿仅用全局 ~/.git-hooks，否则本仓库 pre-commit 不跑、版本不变。
 // 亦可手工改 x.y.z 或运行 php tools/bump_mm_version.php
-define('MM_UI_VERSION', '1.5.15');
+define('MM_UI_VERSION', '1.5.16');
 require_once __DIR__ . '/acl_check.php';
 require_once __DIR__ . '/panel_tabs.php';
 session_start();

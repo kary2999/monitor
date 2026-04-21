@@ -18,6 +18,7 @@ function panel_tabs_items(): array
         ['id' => 'mysql', 'href' => 'mysql.php', 'label' => '🗄️ MySQL'],
         ['id' => 'go', 'href' => '/golang/', 'label' => '🐹 Go学习'],
         ['id' => 'mm', 'href' => 'mm.php', 'label' => '⚙️ 现货深度铺单配置'],
+        ['id' => 'mm_pro', 'href' => 'mm_pro.php', 'label' => '🚀 MM Pro 深度看板'],
         ['id' => 'trader_tool', 'href' => 'trader_tool.php', 'label' => '📈 Maker 挂单工具'],
         ['id' => 'acl', 'href' => 'acl.php', 'label' => '🔐 权限管理', 'root_only' => true],
     ];
